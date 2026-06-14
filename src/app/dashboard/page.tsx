@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useToast } from '@/hooks/use-toast';
 import {
   useFileStore,
+  useFileStats,
   type FileStatus,
   type SharedAudioFile,
 } from '@/lib/file-store';
@@ -83,10 +84,10 @@ export default function Dashboard() {
     addFiles,
     removeFile,
     updateFileStatus,
-    fileStats,
     connectLocalFolder,
     directoryHandle,
   } = useFileStore();
+  const fileStats = useFileStats();
 
   const handleFileSelect = useCallback(
     async (files: FileList | null) => {

@@ -9,7 +9,8 @@ import { get, set, del } from 'idb-keyval';
 
 export interface PersistedNote {
   midi: number;
-  pitch: number; // alias for midi, required by export-service
+  /** @deprecated Alias for midi kept for export-service compatibility. Use midi. */
+  pitch: number;
   name: string;
   octave: number;
   frequency: number;

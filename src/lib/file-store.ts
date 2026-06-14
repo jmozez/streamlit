@@ -126,16 +126,6 @@ interface FileStoreState {
   setFileError: (id: string, error: string) => void;
   removeFile: (id: string) => void;
 
-  // ===== Stats =====
-  fileStats: {
-    total: number;
-    uploaded: number;
-    stemsExtracted: number;
-    transcribed: number;
-    analyzed: number;
-    exported: number;
-    error: number;
-  };
 }
 
 export const useFileStore = create<FileStoreState>()(
@@ -264,33 +254,29 @@ export const useFileStore = create<FileStoreState>()(
         ),
       })),
 
-      updateFileStep: (id, step) => set((state) => ({
-        sharedAudioFiles: state.sharedAudioFiles.map((f) =>
-          f.id === id
-            ? {
-                ...f,
-                status: step === 'stemsExtracted'
-                  ? 'stems_extracted'
-                  : step === 'transcribed'
-                    ? 'transcribed'
-                    : step === 'analyzed'
-                      ? 'analyzed'
-                      : 'exported',
-                progress: 0,
-                stepTimestamps: {
-                  ...f.stepTimestamps,
-                  [step === 'stemsExtracted'
-                    ? 'stemsExtracted'
-                    : step === 'transcribed'
-                      ? 'transcribed'
-                      : step === 'analyzed'
-                        ? 'analyzed'
-                        : 'exported']: Date.now(),
-                },
-              }
-            : f
-        ),
-      })),
+      updateFileStep: (id, step) => set((state) => {
+        const statusMap: Record<typeof step, FileStatus> = {
+          stemsExtracted: 'stems_extracted',
+          transcribed: 'transcribed',
+          analyzed: 'analyzed',
+          exported: 'exported',
+        };
+        return {
+          sharedAudioFiles: state.sharedAudioFiles.map((f) =>
+            f.id === id
+              ? {
+                  ...f,
+                  status: statusMap[step],
+                  progress: 100,
+                  stepTimestamps: {
+                    ...f.stepTimestamps,
+                    [step]: Date.now(),
+                  },
+                }
+              : f
+          ),
+        };
+      }),
 
       setFileError: (id, error) => set((state) => ({
         sharedAudioFiles: state.sharedAudioFiles.map((f) =>
@@ -302,29 +288,18 @@ export const useFileStore = create<FileStoreState>()(
         sharedAudioFiles: state.sharedAudioFiles.filter((f) => f.id !== id),
       })),
 
-      // ===== Stats (computed from sharedAudioFiles) =====
-      get fileStats() {
-        const files = get().sharedAudioFiles;
-        return {
-          total: files.length,
-          uploaded: files.filter((f) => f.status === 'uploaded').length,
-          stemsExtracted: files.filter((f) => f.status === 'stems_extracted').length,
-          transcribed: files.filter((f) => f.status === 'transcribed').length,
-          analyzed: files.filter((f) => f.status === 'analyzed').length,
-          exported: files.filter((f) => f.status === 'exported').length,
-          error: files.filter((f) => f.status === 'error').length,
-        };
-      },
+      // fileStats is intentionally omitted from state — use the useFileStats hook below
     }),
     {
       name: 'file-store',
-      storage: createJSONStorage(() => storage), // Use IndexedDB storage
-      // Only persist these fields
+      storage: createJSONStorage(() => storage),
       partialize: (state) => ({
         pianoRollNotes: state.pianoRollNotes,
         lastProcessedFileName: state.lastProcessedFileName,
         hasPendingPianoRollNotes: state.hasPendingPianoRollNotes,
-        sharedAudioFiles: state.sharedAudioFiles, // Persist large audio files safely in IDB
+        // Strip audio data before persisting to avoid IndexedDB quota exhaustion.
+        // File metadata (name, size, status) is kept; the actual bytes are not.
+        sharedAudioFiles: state.sharedAudioFiles.map(({ audioDataUrl: _, ...rest }) => rest),
         hasTranscriptionResults: state.hasTranscriptionResults,
       }),
     }
@@ -387,6 +362,25 @@ type RawNote = {
   velocity?: number;
   confidence?: number;
 };
+
+/**
+ * Reactive selector hook for file statistics.
+ * Replaces the non-reactive getter that was embedded in Zustand state.
+ */
+export function useFileStats() {
+  return useFileStore((state) => {
+    const files = state.sharedAudioFiles;
+    return {
+      total: files.length,
+      uploaded: files.filter((f) => f.status === 'uploaded').length,
+      stemsExtracted: files.filter((f) => f.status === 'stems_extracted').length,
+      transcribed: files.filter((f) => f.status === 'transcribed').length,
+      analyzed: files.filter((f) => f.status === 'analyzed').length,
+      exported: files.filter((f) => f.status === 'exported').length,
+      error: files.filter((f) => f.status === 'error').length,
+    };
+  });
+}
 
 // Helper function to convert notes to the format expected by Note Editor
 export function convertToSharedNotes(notes: RawNote[]): SharedNote[] {

@@ -324,7 +324,12 @@ export const useJobStore = create<JobStore>()(
         state?.setHasHydrated(true);
       },
       partialize: (state) => ({
-        jobs: state.jobs,
+        // Strip non-serialisable Blob fields before writing to IndexedDB JSON storage
+        jobs: state.jobs.map((job) =>
+          job.result?.blobData
+            ? { ...job, result: { ...job.result, blobData: undefined } }
+            : job
+        ),
         fileStatuses: state.fileStatuses,
       }),
     }
