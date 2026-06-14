@@ -103,7 +103,7 @@ export default function FilesPage() {
   const [isPlaying, setIsPlaying] = useState<string | null>(null);
 
   // Connect to stores
-  const { activeFiles, connectLocalFolder, directoryHandle, addFiles } = useFileStore();
+  const { activeFiles, directoryHandle, addFiles } = useFileStore();
   const folderInputRef = useRef<HTMLInputElement>(null);
   const { fileStatuses, createJob, updateFileStatus, getFileStatus } = useJobStore();
   const isJobStoreHydrated = useJobStoreHydrated();

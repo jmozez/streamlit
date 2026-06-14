@@ -87,9 +87,7 @@ export default function Dashboard() {
     addFiles,
     removeFile,
     updateFileStatus,
-    connectLocalFolder,
     directoryHandle,
-    localFiles,
   } = useFileStore();
   const fileStats = useFileStats();
 
