@@ -14,6 +14,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage, StateStorage } from 'zustand/middleware';
 import { get, set, del } from 'idb-keyval';
+import { clientLogger } from '@/lib/logger';
 
 // IndexedDB storage adapter for Zustand
 const storage: StateStorage = {
@@ -153,32 +154,36 @@ export const useFileStore = create<FileStoreState>()(
 
       // ===== Unified add action implementation =====
       addFiles: async (files: File[]) => {
-        // 1. Set immediate session state
         set({ pendingFiles: files, activeFiles: files });
 
-        // 2. Process for persistence (async)
-        // console.log('🔄 Persisting', files.length, 'files to storage...');
-        try {
-          const sharedFilesPromises = files.map(file => fileToSharedAudioFile(file));
-          const sharedFiles = await Promise.all(sharedFilesPromises);
+        // Register File objects in the session registry (no base64)
+        const { registerFile } = await import('@/lib/file-registry');
 
-          set((state) => {
-            // Merge with existing shared files, avoiding duplicates by name
-            const newSharedFiles = [...state.sharedAudioFiles];
-            sharedFiles.forEach(file => {
-              const infoIndex = newSharedFiles.findIndex(f => f.name === file.name);
-              if (infoIndex >= 0) {
-                newSharedFiles[infoIndex] = file;
-              } else {
-                newSharedFiles.push(file);
-              }
-            });
-            return { sharedAudioFiles: newSharedFiles };
+        const sharedFiles: SharedAudioFile[] = files.map(file => {
+          const id = `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+          registerFile(id, file);
+          return {
+            id,
+            name: file.name,
+            type: file.type,
+            size: file.size,
+            lastModified: file.lastModified,
+            // No audioDataUrl — file lives in the registry
+            status: 'uploaded' as FileStatus,
+            progress: 0,
+            stepTimestamps: { uploaded: Date.now() },
+          };
+        });
+
+        set((state) => {
+          const merged = [...state.sharedAudioFiles];
+          sharedFiles.forEach(file => {
+            const idx = merged.findIndex(f => f.name === file.name);
+            if (idx >= 0) merged[idx] = file;
+            else merged.push(file);
           });
-          // console.log('✅ Files persisted successfully');
-        } catch (err) {
-          console.error('❌ Failed to persist files:', err);
-        }
+          return { sharedAudioFiles: merged };
+        });
       },
 
       // ===== Local Folder Connection Implementation =====
@@ -210,7 +215,7 @@ export const useFileStore = create<FileStoreState>()(
 
         } catch (err) {
           if ((err as Error).name !== 'AbortError') {
-            console.error('Failed to connect folder:', err);
+            clientLogger.error('Failed to connect folder', err);
             throw err;
           }
         }
@@ -332,9 +337,14 @@ export async function fileToSharedAudioFile(file: File): Promise<SharedAudioFile
 }
 
 /**
- * Convert SharedAudioFile back to File object
+ * Convert SharedAudioFile back to File object.
+ * Checks the session registry first; falls back to base64 for persisted files.
  */
 export async function sharedAudioFileToFile(sharedFile: SharedAudioFile): Promise<File | null> {
+  const { getRegisteredFile } = await import('@/lib/file-registry');
+  const registered = getRegisteredFile(sharedFile.id);
+  if (registered) return registered;
+
   if (!sharedFile.audioDataUrl) return null;
 
   try {
@@ -345,7 +355,7 @@ export async function sharedAudioFileToFile(sharedFile: SharedAudioFile): Promis
       lastModified: sharedFile.lastModified,
     });
   } catch (error) {
-    console.error('Failed to convert shared audio file:', error);
+    clientLogger.error('Failed to convert shared audio file', error);
     return null;
   }
 }

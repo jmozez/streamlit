@@ -1,12 +1,21 @@
 'use client';
 
 import { createStereoBuffer } from '@/services/audio-engine';
+import type {
+  QualityMode,
+  WorkerOutboundMessage,
+  WorkerInboundMessage,
+  CompleteResponse,
+  SeparateMessage,
+} from './demucs-protocol';
 
 /**
  * Demucs Service - ML-based Audio Source Separation
  * Uses demucs-web (ONNX Runtime Web) for real stem separation
  * Model: htdemucs_embedded.onnx (~172MB) from HuggingFace
  */
+
+export type { QualityMode };
 
 export interface StemSeparationResult {
   drums: AudioBuffer;
@@ -25,10 +34,6 @@ type ProgressCallback = (progress: SeparationProgress) => void;
 
 // HuggingFace public model URL (free, no auth required)
 const MODEL_URL = 'https://huggingface.co/timcsy/demucs-web-onnx/resolve/main/htdemucs_embedded.onnx';
-
-
-// Quality modes for speed/quality trade-off
-export type QualityMode = 'fast' | 'balanced' | 'quality';
 
 /**
  * Convert Float32Array stereo to AudioBuffer
@@ -87,10 +92,10 @@ export async function separateAudioWithDemucs(
   const inputSampleRate = audioBuffer.sampleRate;
 
   return new Promise((resolve, reject) => {
-    const onMessage = (e: MessageEvent) => {
+    const onMessage = (e: MessageEvent<WorkerOutboundMessage>) => {
       const msg = e.data;
       // Ignore messages from other concurrent calls
-      if (msg.callId !== callId) return;
+      if ('callId' in msg && msg.callId !== callId) return;
 
       if (msg.type === 'progress') {
         onProgress?.({
@@ -109,9 +114,10 @@ export async function separateAudioWithDemucs(
         });
 
         try {
-          const { drums, bass, vocals, other } = msg.result;
+          const completeMsg = msg as CompleteResponse;
+          const { drums, bass, vocals, other } = completeMsg.result;
           // Use the sample rate reported by the worker, falling back to the input rate.
-          const outputSampleRate: number = msg.sampleRate ?? inputSampleRate;
+          const outputSampleRate: number = completeMsg.sampleRate ?? inputSampleRate;
 
           const result: StemSeparationResult = {
             drums: floatArrayToAudioBuffer(drums.left, drums.right, outputSampleRate),
@@ -151,14 +157,15 @@ export async function separateAudioWithDemucs(
     const leftCopy = new Float32Array(leftChannel);
     const rightCopy = new Float32Array(rightChannel);
 
-    worker.postMessage({
+    const separateMsg: SeparateMessage = {
       type: 'separate',
       callId,
       left: leftCopy,
       right: rightCopy,
       sampleRate: audioBuffer.sampleRate,
-      qualityMode
-    }, [leftCopy.buffer, rightCopy.buffer]);
+      qualityMode,
+    };
+    worker.postMessage(separateMsg as WorkerInboundMessage, [leftCopy.buffer, rightCopy.buffer]);
   });
 }
 

@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import Replicate from 'replicate';
+import { checkRateLimit, getRateLimitHeaders } from '@/lib/rate-limiter';
+import { logger } from '@/lib/logger';
 
 /**
  * Replicate API Route for Cloud-based Demucs Stem Separation
@@ -37,6 +39,24 @@ function isSafeAudioUrl(raw: string): boolean {
 }
 
 export async function POST(request: NextRequest) {
+  // Rate limit: 5 cloud separations per minute per IP
+  const ip =
+    request.headers.get('x-forwarded-for')?.split(',')[0].trim() ||
+    request.headers.get('x-real-ip') ||
+    'unknown';
+  const rateLimitResult = checkRateLimit(ip, { limit: 5, windowMs: 60_000 });
+  const rateLimitHeaders = getRateLimitHeaders(rateLimitResult);
+
+  if (!rateLimitResult.allowed) {
+    return NextResponse.json(
+      { error: 'Too many requests. Please try again later.' },
+      {
+        status: 429,
+        headers: rateLimitHeaders as Record<string, string>,
+      }
+    );
+  }
+
   try {
     const apiToken = process.env.REPLICATE_API_TOKEN;
     if (!apiToken) {
@@ -109,15 +129,18 @@ export async function POST(request: NextRequest) {
       }
     );
 
-    return NextResponse.json({
-      success: true,
-      stems: output,
-      model: 'cjwbw/demucs',
-      message: 'Separation complete. Download stems from the provided URLs.',
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        stems: output,
+        model: 'cjwbw/demucs',
+        message: 'Separation complete. Download stems from the provided URLs.',
+      },
+      { headers: rateLimitHeaders as Record<string, string> }
+    );
 
   } catch (error) {
-    console.error('Replicate API error:', error);
+    logger.error('Replicate API error', error);
 
     if (error instanceof Error) {
       if (error.message.includes('rate limit')) {

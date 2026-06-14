@@ -86,6 +86,7 @@ import {
 import { AudioFileUpload } from "@/components/audio-file-upload";
 import { AudioVisualizer } from "@/components/audio-visualizer";
 import { WorkflowPageShell } from "@/components/workflow-page-shell";
+import { getSharedAudioContext, decodeAudioFile } from "@/services/audio-engine";
 
 interface AnalysisResult {
   id: string;
@@ -244,25 +245,12 @@ export default function AudioAnalysisPage() {
 
     setIsAnalyzing(true);
 
-    const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
-    if (!AudioContextClass) {
-      toast({
-        title: "Unsupported browser",
-        description: "Web Audio API is not supported in this browser",
-        variant: "destructive",
-      });
-      setIsAnalyzing(false);
-      return;
-    }
-    const audioContext = new AudioContextClass();
-
     try {
       const newResults: AnalysisResult[] = [];
 
       for (const file of uploadedFiles) {
         // Decode audio data for real analysis
-        const arrayBuffer = await file.arrayBuffer();
-        const audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
+        const audioBuffer = await decodeAudioFile(file);
 
         // Perform Real Analysis
         const frequencySpectrum = calculateFrequencySpectrum(audioBuffer, analysisSettings.fftSize);
@@ -354,7 +342,6 @@ export default function AudioAnalysisPage() {
       });
     } finally {
       setIsAnalyzing(false);
-      await audioContext.close();
     }
   }, [uploadedFiles, analysisSettings, toast]);
 

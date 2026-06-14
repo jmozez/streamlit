@@ -15,6 +15,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { get, set, del } from 'idb-keyval';
+import { clientLogger } from '@/lib/logger';
 
 // ============================================================================
 // Types
@@ -218,7 +219,7 @@ export const useJobStore = create<JobStore>()(
               : job
           ),
         }));
-        console.error(`❌ Job failed: ${jobId} - ${error}`);
+        clientLogger.error(`Job failed: ${jobId} - ${error}`);
       },
 
       cancelJob: (jobId) => {
