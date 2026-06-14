@@ -266,14 +266,12 @@ export function calculateAmplitudeEnvelope(
   points: number = 1000
 ): number[] {
   const channelData = audioBuffer.getChannelData(0);
-  const blockSize = Math.floor(channelData.length / points);
+  // Guard against audio shorter than `points` samples
+  const blockSize = Math.max(1, Math.floor(channelData.length / points));
+  const actualPoints = Math.min(points, channelData.length);
   const envelope: number[] = [];
 
-  for (let i = 0; i < points; i++) {
-// ... (lines 273-283 remain same but loop content is not shown in this hunk if only replacing top)
-
-// Need to match context correctly. I will just replace the top of the function to add type.
-
+  for (let i = 0; i < actualPoints; i++) {
     const start = i * blockSize;
     const end = Math.min(start + blockSize, channelData.length);
     let sum = 0;
@@ -947,21 +945,12 @@ export async function analyzeAudio(
  */
 // Use OfflineAudioContext for more reliable batch decoding without hitting hardware limits
 export async function decodeAudioFile(file: File): Promise<AudioBuffer> {
-  const arrayBuffer = await file.arrayBuffer();
-
-  // Create a temporary context just to decode
-  const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
-  const audioContext = new AudioContextClass();
-
+  const { decodeAudioFile: engineDecodeAudioFile } = await import('@/services/audio-engine');
   try {
-    const audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
-    return audioBuffer;
+    return await engineDecodeAudioFile(file);
   } catch (error) {
     console.error("Audio decoding failed:", error);
     throw new Error('Failed to decode audio file. The format may not be supported.');
-  } finally {
-    // Always close the context to release resources
-    await audioContext.close();
   }
 }
 

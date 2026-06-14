@@ -260,7 +260,8 @@ export async function preprocessAudio(
   }
 
   // Process each channel
-  const ctx = new AudioContext();
+  const { getSharedAudioContext } = await import('@/services/audio-engine');
+  const ctx = getSharedAudioContext();
   const outputBuffer = ctx.createBuffer(
     workingBuffer.numberOfChannels,
     workingBuffer.length,
@@ -306,8 +307,6 @@ export async function preprocessAudio(
   const processedData = outputBuffer.getChannelData(0);
   const processedPeak = calculatePeak(processedData);
   const processedRMS = calculateRMS(processedData);
-
-  await ctx.close();
 
   return {
     buffer: outputBuffer,

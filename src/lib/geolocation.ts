@@ -39,10 +39,16 @@ export function isGeolocationAvailable(): boolean {
 }
 
 /**
- * Get current position with promise wrapper
+ * Get current position with promise wrapper.
+ *
+ * @param options - Browser PositionOptions
+ * @param reverseLookup - When true, performs a reverse-geocode request to Nominatim
+ *   (OpenStreetMap). The user's coordinates are sent to a third-party server.
+ *   Defaults to false to protect privacy.
  */
 export async function getCurrentPosition(
-  options: PositionOptions = {}
+  options: PositionOptions = {},
+  reverseLookup = false
 ): Promise<GeolocationResult> {
   if (!isGeolocationAvailable()) {
     throw {
@@ -73,11 +79,13 @@ export async function getCurrentPosition(
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         };
 
-        // Try to get place name (optional)
-        try {
-          result.placeName = await getPlaceName(result.latitude, result.longitude);
-        } catch {
-          // Place name is optional, continue without it
+        // Reverse geocode only when the caller explicitly opts in
+        if (reverseLookup) {
+          try {
+            result.placeName = await getPlaceName(result.latitude, result.longitude);
+          } catch {
+            // Place name is optional, continue without it
+          }
         }
 
         resolve(result);

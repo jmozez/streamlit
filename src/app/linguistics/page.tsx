@@ -2,28 +2,10 @@
 
 import React, { useState, useCallback } from 'react';
 import { useToast } from '@/hooks/use-toast';
-import { AudioFileUpload } from '@/components/audio-file-upload';
 import { analyzeLinguistics, LinguisticsAnalysisResult } from '@/lib/linguistics-analysis';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import {
-  Languages,
-  Upload,
-  FileAudio,
-  Loader2,
-  Activity,
-  Info,
-  Sparkles,
-  Mic,
-  Clock,
-  Waves,
-  Layers,
-} from 'lucide-react';
-
-import { FileSelectorDialog } from '@/components/file-selector-dialog';
+import { Languages, Mic, Clock, Waves } from 'lucide-react';
+import { AnalysisWorkflowLayout } from '@/components/shared';
 
 export default function LinguisticsPage() {
   const { toast } = useToast();
@@ -194,235 +176,129 @@ export default function LinguisticsPage() {
   };
 
   return (
-    <div className="p-6 space-y-6">
-      {/* Header */}
-      <div className="flex items-center gap-4">
-        <div className="relative">
-          <div className="absolute inset-0 bg-blue-500/20 blur-xl rounded-full" />
-          <div className="relative bg-gradient-to-br from-blue-600 to-blue-500 p-3 rounded-xl">
-            <Languages className="h-6 w-6 text-white" />
-          </div>
-        </div>
-        <div>
-          <h1 className="text-2xl font-bold">Linguistics</h1>
-          <p className="text-muted-foreground">
-            Phonetic & prosodic analysis
-          </p>
-        </div>
-        <Badge variant="secondary" className="ml-auto bg-blue-500/10 text-blue-500">
-          Research Tool
-        </Badge>
-      </div>
+    <AnalysisWorkflowLayout
+      icon={<Languages className="h-6 w-6 text-white" />}
+      title="Linguistics Analysis"
+      description="Phonetic analysis, speech rhythm, and formant detection"
+      badge="Research Tool"
+      color="blue"
+      files={files}
+      onFilesChange={handleFilesChange}
+      onAnalyze={handleAnalyze}
+      isAnalyzing={isAnalyzing}
+      progress={progress}
+      analyzeLabel="Analyze Speech"
+      resultsTitle="Linguistic Analysis Results"
+      emptyResultsIcon={Mic}
+      emptyResultsTitle="Upload audio to analyze speech patterns"
+      hasResults={result !== null}
+    >
+      <Tabs defaultValue="prosody" className="space-y-4">
+        <TabsList>
+          <TabsTrigger value="prosody">Prosody</TabsTrigger>
+          <TabsTrigger value="rhythm">Rhythm</TabsTrigger>
+          <TabsTrigger value="vowels">Vowels</TabsTrigger>
+        </TabsList>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Upload Section */}
-        <Card className="lg:col-span-1">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Upload className="h-5 w-5" />
-              Audio Upload
-            </CardTitle>
-            <CardDescription>
-              Upload speech recordings for analysis
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <AudioFileUpload
-              files={files}
-              onFilesChange={handleFilesChange}
-              maxFiles={1}
-              accept={['audio/*']}
-            />
+        <TabsContent value="prosody" className="space-y-4">
+          {renderPitchContour()}
 
-            <div className="flex items-center gap-2 my-2">
-              <div className="h-px bg-border flex-1" />
-              <span className="text-xs text-muted-foreground">OR</span>
-              <div className="h-px bg-border flex-1" />
-            </div>
-
-            <FileSelectorDialog
-              onFilesSelected={handleFilesChange}
-              trigger={
-                <Button variant="outline" className="w-full">
-                  <Layers className="h-4 w-4 mr-2" />
-                  Select from Library
-                </Button>
-              }
-            />
-
-            {files.length > 0 && (
-              <div className="flex items-center gap-2 p-3 bg-muted rounded-lg">
-                <FileAudio className="h-5 w-5 text-blue-500" />
-                <span className="text-sm truncate flex-1">{files[0].name}</span>
+          {result && (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="p-4 bg-muted rounded-lg text-center">
+                <p className="text-xs text-muted-foreground mb-1">Average Pitch</p>
+                <p className="text-xl font-bold">{result.prosody.averagePitch.toFixed(0)}</p>
+                <p className="text-xs text-muted-foreground">Hz</p>
               </div>
-            )}
-
-            <Button
-              onClick={handleAnalyze}
-              disabled={files.length === 0 || isAnalyzing}
-              className="w-full bg-blue-600 hover:bg-blue-700"
-            >
-              {isAnalyzing ? (
-                <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  Analyzing...
-                </>
-              ) : (
-                <>
-                  <Sparkles className="h-4 w-4 mr-2" />
-                  Analyze Speech
-                </>
-              )}
-            </Button>
-
-            {isAnalyzing && (
-              <div className="space-y-2">
-                <Progress value={progress} />
-                <p className="text-xs text-center text-muted-foreground">
-                  {progress.toFixed(0)}% complete
+              <div className="p-4 bg-muted rounded-lg text-center">
+                <p className="text-xs text-muted-foreground mb-1">Pitch Range</p>
+                <p className="text-xl font-bold">
+                  {(result.prosody.pitchRange.max - result.prosody.pitchRange.min).toFixed(0)}
                 </p>
+                <p className="text-xs text-muted-foreground">Hz</p>
               </div>
-            )}
-
-            {/* Info Panel */}
-            <div className="p-3 bg-blue-500/10 border border-blue-500/20 rounded-lg">
-              <div className="flex items-start gap-2">
-                <Info className="h-4 w-4 text-blue-500 mt-0.5" />
-                <div className="text-xs text-blue-600 dark:text-blue-400">
-                  <p className="font-medium">About Linguistic Analysis</p>
-                  <p className="mt-1 opacity-80">
-                    Analyzes prosody (pitch contour), speech rhythm,
-                    voice activity, and vowel formants. Useful for
-                    language documentation in PNG and beyond.
-                  </p>
-                </div>
+              <div className="p-4 bg-muted rounded-lg text-center">
+                <p className="text-xs text-muted-foreground mb-1">Variability</p>
+                <p className="text-xl font-bold">{result.prosody.pitchVariability.toFixed(1)}</p>
+                <p className="text-xs text-muted-foreground">Hz (SD)</p>
+              </div>
+              <div className="p-4 bg-muted rounded-lg text-center">
+                <p className="text-xs text-muted-foreground mb-1">Duration</p>
+                <p className="text-xl font-bold">{result.duration.toFixed(1)}</p>
+                <p className="text-xs text-muted-foreground">seconds</p>
               </div>
             </div>
-          </CardContent>
-        </Card>
+          )}
+        </TabsContent>
 
-        {/* Results Section */}
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Activity className="h-5 w-5" />
-              Speech Analysis
-            </CardTitle>
-            <CardDescription>
-              Prosody, rhythm, and phonetic features
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {!result ? (
-              <div className="h-64 flex items-center justify-center text-muted-foreground">
-                <div className="text-center">
-                  <Mic className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                  <p>Upload speech audio to analyze linguistic features</p>
+        <TabsContent value="rhythm" className="space-y-4">
+          {renderVoiceActivity()}
+
+          {result && (
+            <>
+              <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="p-4 bg-blue-500/10 border border-blue-500/20 rounded-lg">
+                  <div className="flex items-center gap-2 mb-2">
+                    <Waves className="h-5 w-5 text-blue-500" />
+                    <p className="font-medium text-blue-500">Speech Rate</p>
+                  </div>
+                  <p className="text-2xl font-bold">{result.rhythm.speechRate.toFixed(1)}</p>
+                  <p className="text-xs text-muted-foreground">syllables/sec (est.)</p>
+                </div>
+                <div className="p-4 bg-muted rounded-lg">
+                  <div className="flex items-center gap-2 mb-2">
+                    <Clock className="h-5 w-5 text-muted-foreground" />
+                    <p className="font-medium">Pause Count</p>
+                  </div>
+                  <p className="text-2xl font-bold">{result.rhythm.pauseCount}</p>
+                  <p className="text-xs text-muted-foreground">pauses detected</p>
+                </div>
+                <div className="p-4 bg-muted rounded-lg">
+                  <p className="text-xs text-muted-foreground mb-1">Avg. Pause Duration</p>
+                  <p className="text-xl font-bold">{(result.rhythm.averagePauseDuration * 1000).toFixed(0)}</p>
+                  <p className="text-xs text-muted-foreground">milliseconds</p>
                 </div>
               </div>
-            ) : (
-              <Tabs defaultValue="prosody" className="space-y-4">
-                <TabsList>
-                  <TabsTrigger value="prosody">Prosody</TabsTrigger>
-                  <TabsTrigger value="rhythm">Rhythm</TabsTrigger>
-                  <TabsTrigger value="vowels">Vowels</TabsTrigger>
-                </TabsList>
 
-                <TabsContent value="prosody" className="space-y-4">
-                  {renderPitchContour()}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="p-4 bg-muted rounded-lg">
+                  <p className="text-sm text-muted-foreground">Speech Time</p>
+                  <p className="text-lg font-bold">{result.rhythm.totalSpeechDuration.toFixed(1)}s</p>
+                </div>
+                <div className="p-4 bg-muted rounded-lg">
+                  <p className="text-sm text-muted-foreground">Rhythm Ratio</p>
+                  <p className="text-lg font-bold">{(result.rhythm.rhythmRatio * 100).toFixed(0)}%</p>
+                  <p className="text-xs text-muted-foreground">speech / total</p>
+                </div>
+              </div>
+            </>
+          )}
+        </TabsContent>
 
-                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                    <div className="p-4 bg-muted rounded-lg text-center">
-                      <p className="text-xs text-muted-foreground mb-1">Average Pitch</p>
-                      <p className="text-xl font-bold">{result.prosody.averagePitch.toFixed(0)}</p>
-                      <p className="text-xs text-muted-foreground">Hz</p>
-                    </div>
-                    <div className="p-4 bg-muted rounded-lg text-center">
-                      <p className="text-xs text-muted-foreground mb-1">Pitch Range</p>
-                      <p className="text-xl font-bold">
-                        {(result.prosody.pitchRange.max - result.prosody.pitchRange.min).toFixed(0)}
-                      </p>
-                      <p className="text-xs text-muted-foreground">Hz</p>
-                    </div>
-                    <div className="p-4 bg-muted rounded-lg text-center">
-                      <p className="text-xs text-muted-foreground mb-1">Variability</p>
-                      <p className="text-xl font-bold">{result.prosody.pitchVariability.toFixed(1)}</p>
-                      <p className="text-xs text-muted-foreground">Hz (SD)</p>
-                    </div>
-                    <div className="p-4 bg-muted rounded-lg text-center">
-                      <p className="text-xs text-muted-foreground mb-1">Duration</p>
-                      <p className="text-xl font-bold">{result.duration.toFixed(1)}</p>
-                      <p className="text-xs text-muted-foreground">seconds</p>
-                    </div>
-                  </div>
-                </TabsContent>
+        <TabsContent value="vowels" className="space-y-4">
+          {renderVowelSpace()}
 
-                <TabsContent value="rhythm" className="space-y-4">
-                  {renderVoiceActivity()}
-
-                  <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
-                    <div className="p-4 bg-blue-500/10 border border-blue-500/20 rounded-lg">
-                      <div className="flex items-center gap-2 mb-2">
-                        <Waves className="h-5 w-5 text-blue-500" />
-                        <p className="font-medium text-blue-500">Speech Rate</p>
-                      </div>
-                      <p className="text-2xl font-bold">{result.rhythm.speechRate.toFixed(1)}</p>
-                      <p className="text-xs text-muted-foreground">syllables/sec (est.)</p>
-                    </div>
-                    <div className="p-4 bg-muted rounded-lg">
-                      <div className="flex items-center gap-2 mb-2">
-                        <Clock className="h-5 w-5 text-muted-foreground" />
-                        <p className="font-medium">Pause Count</p>
-                      </div>
-                      <p className="text-2xl font-bold">{result.rhythm.pauseCount}</p>
-                      <p className="text-xs text-muted-foreground">pauses detected</p>
-                    </div>
-                    <div className="p-4 bg-muted rounded-lg">
-                      <p className="text-xs text-muted-foreground mb-1">Avg. Pause Duration</p>
-                      <p className="text-xl font-bold">{(result.rhythm.averagePauseDuration * 1000).toFixed(0)}</p>
-                      <p className="text-xs text-muted-foreground">milliseconds</p>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="p-4 bg-muted rounded-lg">
-                      <p className="text-sm text-muted-foreground">Speech Time</p>
-                      <p className="text-lg font-bold">{result.rhythm.totalSpeechDuration.toFixed(1)}s</p>
-                    </div>
-                    <div className="p-4 bg-muted rounded-lg">
-                      <p className="text-sm text-muted-foreground">Rhythm Ratio</p>
-                      <p className="text-lg font-bold">{(result.rhythm.rhythmRatio * 100).toFixed(0)}%</p>
-                      <p className="text-xs text-muted-foreground">speech / total</p>
-                    </div>
-                  </div>
-                </TabsContent>
-
-                <TabsContent value="vowels" className="space-y-4">
-                  {renderVowelSpace()}
-
-                  <div className="grid grid-cols-3 gap-4">
-                    <div className="p-4 bg-muted rounded-lg text-center">
-                      <p className="text-xs text-muted-foreground mb-1">Average F1</p>
-                      <p className="text-xl font-bold">{result.vowelSpace.averageF1.toFixed(0)}</p>
-                      <p className="text-xs text-muted-foreground">Hz (height)</p>
-                    </div>
-                    <div className="p-4 bg-muted rounded-lg text-center">
-                      <p className="text-xs text-muted-foreground mb-1">Average F2</p>
-                      <p className="text-xl font-bold">{result.vowelSpace.averageF2.toFixed(0)}</p>
-                      <p className="text-xs text-muted-foreground">Hz (backness)</p>
-                    </div>
-                    <div className="p-4 bg-muted rounded-lg text-center">
-                      <p className="text-xs text-muted-foreground mb-1">Vowel Space</p>
-                      <p className="text-xl font-bold">{(result.vowelSpace.vowelSpaceArea / 1000).toFixed(0)}k</p>
-                      <p className="text-xs text-muted-foreground">Hz² area</p>
-                    </div>
-                  </div>
-                </TabsContent>
-              </Tabs>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-    </div>
+          {result && (
+            <div className="grid grid-cols-3 gap-4">
+              <div className="p-4 bg-muted rounded-lg text-center">
+                <p className="text-xs text-muted-foreground mb-1">Average F1</p>
+                <p className="text-xl font-bold">{result.vowelSpace.averageF1.toFixed(0)}</p>
+                <p className="text-xs text-muted-foreground">Hz (height)</p>
+              </div>
+              <div className="p-4 bg-muted rounded-lg text-center">
+                <p className="text-xs text-muted-foreground mb-1">Average F2</p>
+                <p className="text-xl font-bold">{result.vowelSpace.averageF2.toFixed(0)}</p>
+                <p className="text-xs text-muted-foreground">Hz (backness)</p>
+              </div>
+              <div className="p-4 bg-muted rounded-lg text-center">
+                <p className="text-xs text-muted-foreground mb-1">Vowel Space</p>
+                <p className="text-xl font-bold">{(result.vowelSpace.vowelSpaceArea / 1000).toFixed(0)}k</p>
+                <p className="text-xs text-muted-foreground">Hz² area</p>
+              </div>
+            </div>
+          )}
+        </TabsContent>
+      </Tabs>
+    </AnalysisWorkflowLayout>
   );
 }

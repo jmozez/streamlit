@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useToast } from '@/hooks/use-toast';
 import {
   useFileStore,
+  useFileStats,
   type FileStatus,
   type SharedAudioFile,
 } from '@/lib/file-store';
@@ -30,6 +31,7 @@ import {
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { WorkflowPageShell } from '@/components/workflow-page-shell';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import {
@@ -83,10 +85,10 @@ export default function Dashboard() {
     addFiles,
     removeFile,
     updateFileStatus,
-    fileStats,
     connectLocalFolder,
     directoryHandle,
   } = useFileStore();
+  const fileStats = useFileStats();
 
   const handleFileSelect = useCallback(
     async (files: FileList | null) => {
@@ -185,39 +187,38 @@ export default function Dashboard() {
     },
   ];
 
+  const headerActions = (
+    <div className="flex items-center gap-2">
+      <Button
+        variant="outline"
+        onClick={() => connectLocalFolder()}
+      >
+        <FolderOpen className="h-4 w-4 mr-2" />
+        {directoryHandle ? 'Folder Connected' : 'Connect Folder'}
+      </Button>
+      <Button onClick={() => fileInputRef.current?.click()}>
+        <Upload className="h-4 w-4 mr-2" />
+        Upload Audio
+      </Button>
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        accept="audio/*"
+        className="hidden"
+        aria-label="Upload audio files"
+        onChange={(e) => handleFileSelect(e.target.files)}
+      />
+    </div>
+  );
+
   return (
-    <div className="flex-1 p-6 space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold">Dashboard</h1>
-          <p className="text-muted-foreground">
-            Manage your audio workflow and track processing status
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            onClick={() => connectLocalFolder()}
-          >
-            <FolderOpen className="h-4 w-4 mr-2" />
-            {directoryHandle ? 'Folder Connected' : 'Connect Folder'}
-          </Button>
-          <Button onClick={() => fileInputRef.current?.click()}>
-            <Upload className="h-4 w-4 mr-2" />
-            Upload Audio
-          </Button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            multiple
-            accept="audio/*"
-            className="hidden"
-            aria-label="Upload audio files"
-            onChange={(e) => handleFileSelect(e.target.files)}
-          />
-        </div>
-      </div>
+    <WorkflowPageShell
+      currentStep="upload"
+      title="Dashboard"
+      description="Upload files and manage your audio workflow"
+      actions={headerActions}
+    >
 
       {/* Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -430,6 +431,6 @@ export default function Dashboard() {
           </Link>
         ))}
       </div>
-    </div>
+    </WorkflowPageShell>
   );
 }

@@ -1,12 +1,21 @@
 'use client';
 
 import { createStereoBuffer } from '@/services/audio-engine';
+import type {
+  QualityMode,
+  WorkerOutboundMessage,
+  WorkerInboundMessage,
+  CompleteResponse,
+  SeparateMessage,
+} from './demucs-protocol';
 
 /**
  * Demucs Service - ML-based Audio Source Separation
  * Uses demucs-web (ONNX Runtime Web) for real stem separation
  * Model: htdemucs_embedded.onnx (~172MB) from HuggingFace
  */
+
+export type { QualityMode };
 
 export interface StemSeparationResult {
   drums: AudioBuffer;
@@ -25,10 +34,6 @@ type ProgressCallback = (progress: SeparationProgress) => void;
 
 // HuggingFace public model URL (free, no auth required)
 const MODEL_URL = 'https://huggingface.co/timcsy/demucs-web-onnx/resolve/main/htdemucs_embedded.onnx';
-
-
-// Quality modes for speed/quality trade-off
-export type QualityMode = 'fast' | 'balanced' | 'quality';
 
 /**
  * Convert Float32Array stereo to AudioBuffer
@@ -81,10 +86,16 @@ export async function separateAudioWithDemucs(
   // we might want to terminate/recreate if we wanted a hard reset, but
   // sending the mode is enough for now)
 
+  // Use a unique call ID to route worker messages to the correct promise,
+  // preventing concurrent calls from clobbering each other's handlers.
+  const callId = `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+  const inputSampleRate = audioBuffer.sampleRate;
+
   return new Promise((resolve, reject) => {
-    // Handle messages from worker
-    worker.onmessage = (e) => {
+    const onMessage = (e: MessageEvent<WorkerOutboundMessage>) => {
       const msg = e.data;
+      // Ignore messages from other concurrent calls
+      if ('callId' in msg && msg.callId !== callId) return;
 
       if (msg.type === 'progress') {
         onProgress?.({
@@ -93,6 +104,9 @@ export async function separateAudioWithDemucs(
           message: msg.message
         });
       } else if (msg.type === 'complete') {
+        worker.removeEventListener('message', onMessage);
+        worker.removeEventListener('error', onError);
+
         onProgress?.({
           stage: 'complete',
           percent: 100,
@@ -100,9 +114,10 @@ export async function separateAudioWithDemucs(
         });
 
         try {
-          // Convert raw Float32Arrays back to AudioBuffers
-          const { drums, bass, vocals, other } = msg.result;
-          const outputSampleRate = 44100;
+          const completeMsg = msg as CompleteResponse;
+          const { drums, bass, vocals, other } = completeMsg.result;
+          // Use the sample rate reported by the worker, falling back to the input rate.
+          const outputSampleRate: number = completeMsg.sampleRate ?? inputSampleRate;
 
           const result: StemSeparationResult = {
             drums: floatArrayToAudioBuffer(drums.left, drums.right, outputSampleRate),
@@ -117,38 +132,40 @@ export async function separateAudioWithDemucs(
           reject(conversionErr instanceof Error ? conversionErr : new Error(String(conversionErr)));
         }
       } else if (msg.type === 'error') {
+        worker.removeEventListener('message', onMessage);
+        worker.removeEventListener('error', onError);
         resetWorker();
         reject(new Error(msg.message));
       }
     };
 
-    worker.onerror = (err) => {
+    const onError = (err: ErrorEvent) => {
+      worker.removeEventListener('message', onMessage);
+      worker.removeEventListener('error', onError);
       resetWorker();
       reject(new Error(err.message || 'Web Worker error occurred'));
     };
 
-    // Prepare data for transfer
+    worker.addEventListener('message', onMessage);
+    worker.addEventListener('error', onError);
+
+    // Prepare data for transfer — copy channel data so the original buffer stays usable
     const leftChannel = audioBuffer.getChannelData(0);
     const rightChannel = audioBuffer.numberOfChannels > 1
       ? audioBuffer.getChannelData(1)
       : audioBuffer.getChannelData(0);
-
-    // We must copy the data because we can't transfer the AudioBuffer's internal buffers directly consistently
-    // across all browsers without detachment issues if we want to reuse the original buffer?
-    // Actually, getChannelData returns a Float32Array view of the buffer.
-    // To be safe and adhere to "Transferable" zero-copy where possible but preserve original:
-    // We'll make a copy to send to the worker.
     const leftCopy = new Float32Array(leftChannel);
     const rightCopy = new Float32Array(rightChannel);
 
-    // Send start message
-    worker.postMessage({
+    const separateMsg: SeparateMessage = {
       type: 'separate',
+      callId,
       left: leftCopy,
       right: rightCopy,
       sampleRate: audioBuffer.sampleRate,
-      qualityMode
-    }, [leftCopy.buffer, rightCopy.buffer]); // Transfer the copies
+      qualityMode,
+    };
+    worker.postMessage(separateMsg as WorkerInboundMessage, [leftCopy.buffer, rightCopy.buffer]);
   });
 }
 

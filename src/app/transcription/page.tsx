@@ -56,6 +56,8 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { transcribeWithBasicPitch, isBasicPitchAvailable } from "@/lib/basic-pitch-service";
 import { loadTranscriptionResults, saveTranscriptionResults, clearTranscriptionResults } from "@/lib/transcription-store";
+import { WorkflowPageShell } from '@/components/workflow-page-shell';
+import { decodeAudioFile } from '@/services/audio-engine';
 
 interface TranscriptionResult {
   id: string;
@@ -198,15 +200,12 @@ export default function TranscriptionPage() {
 
         // Try to decode audio file to AudioBuffer
         let audioBuffer: AudioBuffer;
-        const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
 
         try {
-          const arrayBuffer = await file.arrayBuffer();
-          audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
+          audioBuffer = await decodeAudioFile(file);
         } catch (decodeError) {
           console.warn(`Failed to decode ${file.name}:`, decodeError);
           skippedFiles.push(file.name);
-          await audioContext.close();
           toast({
             title: `Skipping ${file.name}`,
             description: "Unable to decode audio. File may be corrupted or in an unsupported format.",
@@ -362,116 +361,112 @@ export default function TranscriptionPage() {
     }));
   }, []);
 
-  return (
-    <div className="flex-1 space-y-6 p-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold flex items-center gap-2">
-            <Mic className="h-8 w-8 text-primary" />
-            Audio Transcription
-          </h1>
-          <p className="text-muted-foreground">
-            Convert audio files to MIDI with advanced pitch detection and analysis
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          {/* Settings Dialog */}
-          <Dialog>
-            <DialogTrigger asChild>
-              <Button variant="outline">
-                <Settings className="h-4 w-4 mr-2" />
-                Advanced Settings
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="sm:max-w-md">
-              <DialogHeader>
-                <DialogTitle>Processing Settings</DialogTitle>
-                <DialogDescription>
-                  Configure how audio files are transcribed
-                </DialogDescription>
-              </DialogHeader>
-              <div className="space-y-4 py-4">
-                <div className="space-y-2">
-                  <Label>Sensitivity: {Math.round(processingSettings.sensitivity * 100)}%</Label>
-                  <input
-                    type="range"
-                    min="0"
-                    max="100"
-                    value={processingSettings.sensitivity * 100}
-                    onChange={(e) => updateSetting('sensitivity', parseInt(e.target.value) / 100)}
-                    className="w-full"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label>Min Note Duration: {processingSettings.minNoteDuration * 1000}ms</Label>
-                  <input
-                    type="range"
-                    min="50"
-                    max="500"
-                    step="50"
-                    value={processingSettings.minNoteDuration * 1000}
-                    onChange={(e) => updateSetting('minNoteDuration', parseInt(e.target.value) / 1000)}
-                    className="w-full"
-                  />
-                </div>
-                <div className="flex items-center justify-between">
-                  <Label>Tempo Detection</Label>
-                  <Switch
-                    checked={processingSettings.tempoDetection}
-                    onCheckedChange={(checked) => updateSetting('tempoDetection', checked)}
-                  />
-                </div>
-                <div className="flex items-center justify-between">
-                  <Label>Key Detection</Label>
-                  <Switch
-                    checked={processingSettings.keyDetection}
-                    onCheckedChange={(checked) => updateSetting('keyDetection', checked)}
-                  />
-                </div>
-                <div className="flex items-center justify-between">
-                  <Label>Instrument Detection</Label>
-                  <Switch
-                    checked={processingSettings.instrumentDetection}
-                    onCheckedChange={(checked) => updateSetting('instrumentDetection', checked)}
-                  />
-                </div>
-                <div className="flex items-center justify-between">
-                  <Label>Noise Reduction</Label>
-                  <Switch
-                    checked={processingSettings.noiseReduction}
-                    onCheckedChange={(checked) => updateSetting('noiseReduction', checked)}
-                  />
-                </div>
-                <div className="flex items-center justify-between">
-                  <Label>Pitch Bend Detection</Label>
-                  <Switch
-                    checked={processingSettings.pitchBend}
-                    onCheckedChange={(checked) => updateSetting('pitchBend', checked)}
-                  />
-                </div>
-              </div>
-            </DialogContent>
-          </Dialog>
-
-          <Button
-            onClick={startTranscription}
-            disabled={isProcessing || uploadedFiles.length === 0}
-          >
-            {isProcessing ? (
-              <>
-                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                Processing...
-              </>
-            ) : (
-              <>
-                <Zap className="h-4 w-4 mr-2" />
-                Start Transcription
-              </>
-            )}
+  const transcriptionHeaderActions = (
+    <div className="flex items-center gap-3">
+      {/* Settings Dialog */}
+      <Dialog>
+        <DialogTrigger asChild>
+          <Button variant="outline">
+            <Settings className="h-4 w-4 mr-2" />
+            Advanced Settings
           </Button>
-        </div>
-      </div>
+        </DialogTrigger>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Processing Settings</DialogTitle>
+            <DialogDescription>
+              Configure how audio files are transcribed
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label>Sensitivity: {Math.round(processingSettings.sensitivity * 100)}%</Label>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                value={processingSettings.sensitivity * 100}
+                onChange={(e) => updateSetting('sensitivity', parseInt(e.target.value) / 100)}
+                className="w-full"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Min Note Duration: {processingSettings.minNoteDuration * 1000}ms</Label>
+              <input
+                type="range"
+                min="50"
+                max="500"
+                step="50"
+                value={processingSettings.minNoteDuration * 1000}
+                onChange={(e) => updateSetting('minNoteDuration', parseInt(e.target.value) / 1000)}
+                className="w-full"
+              />
+            </div>
+            <div className="flex items-center justify-between">
+              <Label>Tempo Detection</Label>
+              <Switch
+                checked={processingSettings.tempoDetection}
+                onCheckedChange={(checked) => updateSetting('tempoDetection', checked)}
+              />
+            </div>
+            <div className="flex items-center justify-between">
+              <Label>Key Detection</Label>
+              <Switch
+                checked={processingSettings.keyDetection}
+                onCheckedChange={(checked) => updateSetting('keyDetection', checked)}
+              />
+            </div>
+            <div className="flex items-center justify-between">
+              <Label>Instrument Detection</Label>
+              <Switch
+                checked={processingSettings.instrumentDetection}
+                onCheckedChange={(checked) => updateSetting('instrumentDetection', checked)}
+              />
+            </div>
+            <div className="flex items-center justify-between">
+              <Label>Noise Reduction</Label>
+              <Switch
+                checked={processingSettings.noiseReduction}
+                onCheckedChange={(checked) => updateSetting('noiseReduction', checked)}
+              />
+            </div>
+            <div className="flex items-center justify-between">
+              <Label>Pitch Bend Detection</Label>
+              <Switch
+                checked={processingSettings.pitchBend}
+                onCheckedChange={(checked) => updateSetting('pitchBend', checked)}
+              />
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Button
+        onClick={startTranscription}
+        disabled={isProcessing || uploadedFiles.length === 0}
+      >
+        {isProcessing ? (
+          <>
+            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+            Processing...
+          </>
+        ) : (
+          <>
+            <Zap className="h-4 w-4 mr-2" />
+            Start Transcription
+          </>
+        )}
+      </Button>
+    </div>
+  );
+
+  return (
+    <WorkflowPageShell
+      currentStep="transcription"
+      title="Transcription"
+      description="Convert audio to MIDI notes with AI pitch detection"
+      actions={transcriptionHeaderActions}
+    >
 
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Left Column - Files & Settings */}
@@ -726,6 +721,6 @@ export default function TranscriptionPage() {
           </div>
         </div>
       )}
-    </div>
+    </WorkflowPageShell>
   );
 }
