@@ -27,6 +27,7 @@ import {
   FolderOpen,
   Music2,
   Activity,
+  Shield,
 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -270,37 +271,72 @@ export default function Dashboard() {
         ))}
       </div>
 
-      {/* Upload Dropzone (collapsible, only shown when no files or on drag) */}
+      {/* Upload Area — two options side by side */}
       {sharedAudioFiles.length === 0 && (
-        <Card
-          className={`border-2 border-dashed transition-colors ${
-            isDragging
-              ? 'border-primary bg-primary/5'
-              : 'border-muted-foreground/20'
-          }`}
-          onDragOver={(e) => {
-            e.preventDefault();
-            setIsDragging(true);
-          }}
-          onDragLeave={() => setIsDragging(false)}
-          onDrop={handleDrop}
-        >
-          <CardContent className="p-12 flex flex-col items-center justify-center text-center space-y-4">
-            <div className="bg-primary/10 p-4 rounded-full">
-              <Upload className="h-8 w-8 text-primary" />
+        <Card>
+          <CardContent className="p-6">
+            <div className="flex flex-col md:flex-row gap-6">
+              {/* Option 1: Browser upload / drag-drop */}
+              <div className="flex-1">
+                <h3 className="text-sm font-medium mb-2">Option 1: Upload Files (Browser Storage)</h3>
+                <div
+                  className={`h-full rounded-lg border-2 border-dashed transition-colors p-8 flex flex-col items-center justify-center text-center space-y-4 cursor-pointer ${
+                    isDragging ? 'border-primary bg-primary/5' : 'border-muted-foreground/20 hover:border-primary/40'
+                  }`}
+                  onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
+                  onDragLeave={() => setIsDragging(false)}
+                  onDrop={handleDrop}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <div className="bg-primary/10 p-4 rounded-full">
+                    <Upload className="h-8 w-8 text-primary" />
+                  </div>
+                  <div>
+                    <p className="font-medium">Drop audio files here</p>
+                    <p className="text-sm text-muted-foreground mt-1">MP3, WAV, FLAC, OGG, AAC — up to 500 MB each</p>
+                  </div>
+                  <Button variant="outline" type="button" onClick={(e) => { e.stopPropagation(); fileInputRef.current?.click(); }}>
+                    Browse Files
+                  </Button>
+                </div>
+              </div>
+
+              {/* Vertical separator */}
+              <div className="hidden md:flex flex-col items-center gap-2">
+                <div className="flex-1 w-px bg-border" />
+                <span className="text-xs text-muted-foreground">OR</span>
+                <div className="flex-1 w-px bg-border" />
+              </div>
+
+              {/* Option 2: Connect local folder */}
+              <div className="flex-1">
+                <h3 className="text-sm font-medium mb-2">Option 2: Connect Local Folder (Live Sync)</h3>
+                <div className="h-full rounded-lg border-2 border-dashed border-primary/20 bg-primary/5 p-8 flex flex-col items-center justify-center text-center space-y-4">
+                  <FolderOpen className="h-10 w-10 text-primary" />
+                  <div>
+                    <h4 className="font-semibold text-primary">Connect Workspace</h4>
+                    <p className="text-sm text-muted-foreground mt-1">
+                      Grant access to a local folder to edit files in your DAW and see updates instantly.
+                    </p>
+                  </div>
+                  <Button
+                    variant="outline"
+                    className="w-full max-w-[200px]"
+                    onClick={handleConnectFolder}
+                    disabled={isConnectingFolder}
+                  >
+                    {isConnectingFolder
+                      ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Connecting...</>
+                      : directoryHandle ? 'Folder Connected' : 'Connect Folder'
+                    }
+                  </Button>
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <Shield className="h-3 w-3" />
+                    <span>Your files stay on your computer</span>
+                  </div>
+                </div>
+              </div>
             </div>
-            <div>
-              <p className="font-medium">Drop audio files here</p>
-              <p className="text-sm text-muted-foreground mt-1">
-                MP3, WAV, FLAC, OGG, AAC — up to 500MB each
-              </p>
-            </div>
-            <Button
-              variant="outline"
-              onClick={() => fileInputRef.current?.click()}
-            >
-              Browse Files
-            </Button>
           </CardContent>
         </Card>
       )}
