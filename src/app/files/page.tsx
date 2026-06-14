@@ -27,7 +27,6 @@ import {
   Edit,
   Share,
   Archive,
-  DownloadCloud,
   HardDrive,
   Zap,
   AlertCircle,
@@ -105,6 +104,7 @@ export default function FilesPage() {
 
   // Connect to stores
   const { activeFiles, connectLocalFolder, directoryHandle } = useFileStore();
+  const [isConnectingFolder, setIsConnectingFolder] = useState(false);
   const { fileStatuses, createJob, updateFileStatus, getFileStatus } = useJobStore();
   const isJobStoreHydrated = useJobStoreHydrated();
 
@@ -182,6 +182,23 @@ export default function FilesPage() {
       })
     );
   }, [isJobStoreHydrated, fileStatuses, getFileStatus]);
+
+  const handleConnectFolder = useCallback(async () => {
+    setIsConnectingFolder(true);
+    try {
+      await connectLocalFolder();
+      const files = useFileStore.getState().localFiles;
+      if (files.length > 0) {
+        toast({ title: 'Folder connected', description: `Found ${files.length} audio file${files.length !== 1 ? 's' : ''}.` });
+      } else {
+        toast({ title: 'No audio files found', description: 'The selected folder contains no supported audio files.', variant: 'destructive' });
+      }
+    } catch {
+      toast({ title: 'Could not connect folder', description: 'Permission denied or folder access failed.', variant: 'destructive' });
+    } finally {
+      setIsConnectingFolder(false);
+    }
+  }, [connectLocalFolder, toast]);
 
   const handleFileUpload = useCallback(
     (files: File[]) => {
@@ -395,9 +412,11 @@ export default function FilesPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm">
-            <DownloadCloud className="h-4 w-4 mr-2" />
-            Import
+          <Button variant="outline" size="sm" onClick={handleConnectFolder} disabled={isConnectingFolder}>
+            {isConnectingFolder
+              ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Connecting...</>
+              : <><FolderOpen className="h-4 w-4 mr-2" />{directoryHandle ? 'Folder Connected' : 'Connect Folder'}</>
+            }
           </Button>
           <Button>
             <Upload className="h-4 w-4 mr-2" />

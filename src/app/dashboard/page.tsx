@@ -79,6 +79,7 @@ export default function Dashboard() {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [isConnectingFolder, setIsConnectingFolder] = useState(false);
 
   const {
     sharedAudioFiles,
@@ -87,8 +88,37 @@ export default function Dashboard() {
     updateFileStatus,
     connectLocalFolder,
     directoryHandle,
+    localFiles,
   } = useFileStore();
   const fileStats = useFileStats();
+
+  const handleConnectFolder = useCallback(async () => {
+    setIsConnectingFolder(true);
+    try {
+      await connectLocalFolder();
+      const { localFiles: files } = useFileStore.getState();
+      if (files.length > 0) {
+        toast({
+          title: 'Folder connected',
+          description: `Found ${files.length} audio file${files.length !== 1 ? 's' : ''} — ready to process.`,
+        });
+      } else {
+        toast({
+          title: 'No audio files found',
+          description: 'The selected folder contains no supported audio files.',
+          variant: 'destructive',
+        });
+      }
+    } catch {
+      toast({
+        title: 'Could not connect folder',
+        description: 'Permission denied or folder access failed.',
+        variant: 'destructive',
+      });
+    } finally {
+      setIsConnectingFolder(false);
+    }
+  }, [connectLocalFolder, toast]);
 
   const handleFileSelect = useCallback(
     async (files: FileList | null) => {
@@ -191,10 +221,13 @@ export default function Dashboard() {
     <div className="flex items-center gap-2">
       <Button
         variant="outline"
-        onClick={() => connectLocalFolder()}
+        onClick={handleConnectFolder}
+        disabled={isConnectingFolder}
       >
-        <FolderOpen className="h-4 w-4 mr-2" />
-        {directoryHandle ? 'Folder Connected' : 'Connect Folder'}
+        {isConnectingFolder
+          ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Connecting...</>
+          : <><FolderOpen className="h-4 w-4 mr-2" />{directoryHandle ? 'Folder Connected' : 'Connect Folder'}</>
+        }
       </Button>
       <Button onClick={() => fileInputRef.current?.click()}>
         <Upload className="h-4 w-4 mr-2" />
