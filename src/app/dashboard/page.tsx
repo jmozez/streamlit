@@ -79,6 +79,7 @@ export default function Dashboard() {
   const { toast } = useToast();
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isConnectingFolder, setIsConnectingFolder] = useState(false);
 
@@ -93,31 +94,40 @@ export default function Dashboard() {
   } = useFileStore();
   const fileStats = useFileStats();
 
+  const handleFolderInputChange = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []).filter(f => f.type.startsWith('audio/'));
+    e.target.value = '';
+    if (files.length === 0) {
+      toast({ title: 'No audio files found', description: 'The selected folder contains no supported audio files.', variant: 'destructive' });
+      return;
+    }
+    await addFiles(files);
+    toast({ title: 'Folder connected', description: `Found ${files.length} audio file${files.length !== 1 ? 's' : ''} — ready to process.` });
+  }, [addFiles, toast]);
+
   const handleConnectFolder = useCallback(async () => {
-    setIsConnectingFolder(true);
-    try {
-      await connectLocalFolder();
-      const { localFiles: files } = useFileStore.getState();
-      if (files.length > 0) {
-        toast({
-          title: 'Folder connected',
-          description: `Found ${files.length} audio file${files.length !== 1 ? 's' : ''} — ready to process.`,
-        });
-      } else {
-        toast({
-          title: 'No audio files found',
-          description: 'The selected folder contains no supported audio files.',
-          variant: 'destructive',
-        });
+    // Try File System Access API first (Chrome/Edge) — gives a live directory handle.
+    // Fall back to <input webkitdirectory> for Firefox/Safari.
+    if ('showDirectoryPicker' in window) {
+      setIsConnectingFolder(true);
+      try {
+        await connectLocalFolder();
+        const { localFiles: files } = useFileStore.getState();
+        if (files.length > 0) {
+          toast({ title: 'Folder connected', description: `Found ${files.length} audio file${files.length !== 1 ? 's' : ''} — ready to process.` });
+        } else {
+          toast({ title: 'No audio files found', description: 'The selected folder contains no supported audio files.', variant: 'destructive' });
+        }
+      } catch (err) {
+        if ((err as Error)?.name !== 'AbortError') {
+          toast({ title: 'Could not connect folder', description: 'Permission denied or folder access failed.', variant: 'destructive' });
+        }
+      } finally {
+        setIsConnectingFolder(false);
       }
-    } catch {
-      toast({
-        title: 'Could not connect folder',
-        description: 'Permission denied or folder access failed.',
-        variant: 'destructive',
-      });
-    } finally {
-      setIsConnectingFolder(false);
+    } else {
+      // Fallback: standard folder input (works in Firefox, Safari, all browsers)
+      folderInputRef.current?.click();
     }
   }, [connectLocalFolder, toast]);
 
@@ -242,6 +252,18 @@ export default function Dashboard() {
         className="hidden"
         aria-label="Upload audio files"
         onChange={(e) => handleFileSelect(e.target.files)}
+      />
+      {/* Folder picker fallback for browsers without showDirectoryPicker (Firefox, Safari) */}
+      <input
+        ref={folderInputRef}
+        type="file"
+        // @ts-ignore — webkitdirectory is non-standard but supported everywhere
+        webkitdirectory=""
+        multiple
+        accept="audio/*"
+        className="hidden"
+        aria-label="Select folder"
+        onChange={handleFolderInputChange}
       />
     </div>
   );

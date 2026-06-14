@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useCallback, useEffect } from "react";
+import React, { useState, useCallback, useEffect, useRef } from "react";
 import { useFileStore } from "@/lib/file-store";
 import { useJobStore, useJobStoreHydrated, FileProcessingStatus } from "@/lib/job-store";
 import { useToast } from "@/hooks/use-toast";
@@ -103,8 +103,9 @@ export default function FilesPage() {
   const [isPlaying, setIsPlaying] = useState<string | null>(null);
 
   // Connect to stores
-  const { activeFiles, connectLocalFolder, directoryHandle } = useFileStore();
+  const { activeFiles, connectLocalFolder, directoryHandle, addFiles } = useFileStore();
   const [isConnectingFolder, setIsConnectingFolder] = useState(false);
+  const folderInputRef = useRef<HTMLInputElement>(null);
   const { fileStatuses, createJob, updateFileStatus, getFileStatus } = useJobStore();
   const isJobStoreHydrated = useJobStoreHydrated();
 
@@ -183,20 +184,37 @@ export default function FilesPage() {
     );
   }, [isJobStoreHydrated, fileStatuses, getFileStatus]);
 
+  const handleFolderInputChange = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []).filter(f => f.type.startsWith('audio/'));
+    e.target.value = '';
+    if (files.length === 0) {
+      toast({ title: 'No audio files found', description: 'The selected folder contains no supported audio files.', variant: 'destructive' });
+      return;
+    }
+    await addFiles(files);
+    toast({ title: 'Folder connected', description: `Found ${files.length} audio file${files.length !== 1 ? 's' : ''}.` });
+  }, [addFiles, toast]);
+
   const handleConnectFolder = useCallback(async () => {
-    setIsConnectingFolder(true);
-    try {
-      await connectLocalFolder();
-      const files = useFileStore.getState().localFiles;
-      if (files.length > 0) {
-        toast({ title: 'Folder connected', description: `Found ${files.length} audio file${files.length !== 1 ? 's' : ''}.` });
-      } else {
-        toast({ title: 'No audio files found', description: 'The selected folder contains no supported audio files.', variant: 'destructive' });
+    if ('showDirectoryPicker' in window) {
+      setIsConnectingFolder(true);
+      try {
+        await connectLocalFolder();
+        const files = useFileStore.getState().localFiles;
+        if (files.length > 0) {
+          toast({ title: 'Folder connected', description: `Found ${files.length} audio file${files.length !== 1 ? 's' : ''}.` });
+        } else {
+          toast({ title: 'No audio files found', description: 'The selected folder contains no supported audio files.', variant: 'destructive' });
+        }
+      } catch (err) {
+        if ((err as Error)?.name !== 'AbortError') {
+          toast({ title: 'Could not connect folder', description: 'Permission denied or folder access failed.', variant: 'destructive' });
+        }
+      } finally {
+        setIsConnectingFolder(false);
       }
-    } catch {
-      toast({ title: 'Could not connect folder', description: 'Permission denied or folder access failed.', variant: 'destructive' });
-    } finally {
-      setIsConnectingFolder(false);
+    } else {
+      folderInputRef.current?.click();
     }
   }, [connectLocalFolder, toast]);
 
@@ -424,6 +442,18 @@ export default function FilesPage() {
           </Button>
         </div>
       </div>
+      {/* Fallback folder input for browsers without showDirectoryPicker */}
+      <input
+        ref={folderInputRef}
+        type="file"
+        // @ts-ignore
+        webkitdirectory=""
+        multiple
+        accept="audio/*"
+        className="hidden"
+        aria-label="Select folder"
+        onChange={handleFolderInputChange}
+      />
 
       {/* Upload Area */}
       <Card>
