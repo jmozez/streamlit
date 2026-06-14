@@ -195,7 +195,6 @@ export const useFileStore = create<FileStoreState>()(
           const handle = await window.showDirectoryPicker();
           const files: File[] = [];
 
-          // Recursive walker could be added here, but flat list for now
           // @ts-ignore
           for await (const entry of handle.values()) {
             if (entry.kind === 'file') {
@@ -206,12 +205,13 @@ export const useFileStore = create<FileStoreState>()(
             }
           }
 
-          set({
-            directoryHandle: handle,
-            localFiles: files,
-            // Automatically make them active for the session
-            activeFiles: [...get().activeFiles, ...files]
-          });
+          // Persist handle + raw file list for session use
+          set({ directoryHandle: handle, localFiles: files });
+
+          if (files.length > 0) {
+            // Route through addFiles so files land in the registry and sharedAudioFiles
+            await get().addFiles(files);
+          }
 
         } catch (err) {
           if ((err as Error).name !== 'AbortError') {
