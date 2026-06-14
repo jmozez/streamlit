@@ -266,14 +266,12 @@ export function calculateAmplitudeEnvelope(
   points: number = 1000
 ): number[] {
   const channelData = audioBuffer.getChannelData(0);
-  const blockSize = Math.floor(channelData.length / points);
+  // Guard against audio shorter than `points` samples
+  const blockSize = Math.max(1, Math.floor(channelData.length / points));
+  const actualPoints = Math.min(points, channelData.length);
   const envelope: number[] = [];
 
-  for (let i = 0; i < points; i++) {
-// ... (lines 273-283 remain same but loop content is not shown in this hunk if only replacing top)
-
-// Need to match context correctly. I will just replace the top of the function to add type.
-
+  for (let i = 0; i < actualPoints; i++) {
     const start = i * blockSize;
     const end = Math.min(start + blockSize, channelData.length);
     let sum = 0;

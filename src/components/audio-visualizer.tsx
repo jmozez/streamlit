@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useMemo } from "react";
 import { Play, Pause, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -20,28 +20,45 @@ export function AudioVisualizer({
 }: AudioVisualizerProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
   const animationRef = useRef<number | undefined>(undefined);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [duration, setDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
-  const [audioContext, setAudioContext] = useState<AudioContext | null>(null);
-  const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
   const [audioBuffer, setAudioBuffer] = useState<AudioBuffer | null>(null);
   const [waveformData, setWaveformData] = useState<Float32Array | null>(null);
 
-  // Load audio file
+  // Stable object URL — created once per file, revoked on change/unmount
+  const objectUrl = useMemo(() => URL.createObjectURL(audioFile), [audioFile]);
+  useEffect(() => {
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [objectUrl]);
+
+  // Load audio file and build waveform data
   useEffect(() => {
     if (!audioFile) return;
 
+    let cancelled = false;
+
     const loadAudio = async () => {
       try {
+        // Close any previous context
+        if (audioContextRef.current) {
+          await audioContextRef.current.close();
+          audioContextRef.current = null;
+        }
+
         const ctx = new AudioContext();
-        setAudioContext(ctx);
+        audioContextRef.current = ctx;
 
         const arrayBuffer = await audioFile.arrayBuffer();
+        if (cancelled) return;
+
         const buffer = await ctx.decodeAudioData(arrayBuffer);
+        if (cancelled) return;
+
         setAudioBuffer(buffer);
         setDuration(buffer.duration);
 
@@ -49,8 +66,14 @@ export function AudioVisualizer({
         const channelData = buffer.getChannelData(0);
         const samples = 1000;
         const blockSize = Math.floor(channelData.length / samples);
-        const waveform = new Float32Array(samples);
 
+        if (blockSize === 0) {
+          // Audio shorter than `samples` frames — use raw channel data
+          setWaveformData(new Float32Array(channelData));
+          return;
+        }
+
+        const waveform = new Float32Array(samples);
         for (let i = 0; i < samples; i++) {
           let sum = 0;
           for (let j = 0; j < blockSize; j++) {
@@ -68,13 +91,14 @@ export function AudioVisualizer({
     loadAudio();
 
     return () => {
-      if (audioContext) {
-        audioContext.close();
-      }
+      cancelled = true;
+      // Close context on cleanup; keep ref clear so the next effect can recreate it
+      audioContextRef.current?.close().catch(() => {});
+      audioContextRef.current = null;
     };
   }, [audioFile]);
 
-  // Draw waveform
+  // Draw waveform — only run the RAF loop while playing
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !waveformData) return;
@@ -82,13 +106,13 @@ export function AudioVisualizer({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const drawWaveform = () => {
+    const draw = () => {
       const width = canvas.width;
       const height = canvas.height;
 
       ctx.clearRect(0, 0, width, height);
 
-      // Draw waveform
+      // Primary waveform
       ctx.beginPath();
       ctx.strokeStyle = "rgb(99, 102, 241)";
       ctx.lineWidth = 1;
@@ -98,38 +122,25 @@ export function AudioVisualizer({
 
       for (let i = 0; i < waveformData.length; i++) {
         const x = (i / waveformData.length) * width;
-        const amplitude = waveformData[i] * maxAmplitude * 5; // Scale up for visibility
+        const amplitude = waveformData[i] * maxAmplitude * 5;
         const y = centerY - amplitude;
-
-        if (i === 0) {
-          ctx.moveTo(x, y);
-        } else {
-          ctx.lineTo(x, y);
-        }
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
       }
-
       ctx.stroke();
 
-      // Mirror for symmetric waveform
+      // Mirrored waveform
       ctx.beginPath();
       ctx.strokeStyle = "rgba(99, 102, 241, 0.5)";
-
       for (let i = 0; i < waveformData.length; i++) {
         const x = (i / waveformData.length) * width;
         const amplitude = waveformData[i] * maxAmplitude * 5;
         const y = centerY + amplitude;
-
-        if (i === 0) {
-          ctx.moveTo(x, y);
-        } else {
-          ctx.lineTo(x, y);
-        }
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
       }
-
       ctx.stroke();
 
-      // Draw playhead
-      const playheadX = (currentTime / duration) * width;
+      // Playhead
+      const playheadX = duration > 0 ? (currentTime / duration) * width : 0;
       ctx.beginPath();
       ctx.strokeStyle = "rgb(239, 68, 68)";
       ctx.lineWidth = 2;
@@ -137,29 +148,32 @@ export function AudioVisualizer({
       ctx.lineTo(playheadX, height);
       ctx.stroke();
 
-      // Draw notes if enabled
-      if (showNotes && notes.length > 0) {
+      // Note overlays
+      if (showNotes && notes.length > 0 && duration > 0) {
         notes.forEach((note) => {
           const x = (note.startTime / duration) * width;
           const widthPx = (note.duration / duration) * width;
           const y = height - ((note.midi - 21) / 87) * (height - 40) - 20;
-
           ctx.fillStyle = "rgba(34, 197, 94, 0.6)";
           ctx.fillRect(x, y, widthPx, 4);
         });
       }
 
-      animationRef.current = requestAnimationFrame(drawWaveform);
+      if (isPlaying) {
+        animationRef.current = requestAnimationFrame(draw);
+      }
     };
 
-    drawWaveform();
+    // Draw once immediately, then loop only while playing
+    draw();
 
     return () => {
       if (animationRef.current) {
         cancelAnimationFrame(animationRef.current);
+        animationRef.current = undefined;
       }
     };
-  }, [waveformData, currentTime, duration, notes, showNotes]);
+  }, [waveformData, currentTime, duration, notes, showNotes, isPlaying]);
 
   const togglePlay = () => {
     if (!audioRef.current || !audioBuffer) return;
@@ -168,11 +182,6 @@ export function AudioVisualizer({
       audioRef.current.pause();
       setIsPlaying(false);
     } else {
-      const source = audioContext?.createBufferSource();
-      if (source && (analyser || audioContext?.destination)) {
-        source.connect(analyser ?? audioContext!.destination);
-      }
-
       audioRef.current.play();
       setIsPlaying(true);
     }
@@ -193,14 +202,15 @@ export function AudioVisualizer({
 
   const handleSeek = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
-    if (!canvas || !audioRef.current) return;
+    if (!canvas || !audioRef.current || duration === 0) return;
 
     const rect = canvas.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const percentage = x / rect.width;
+    const seekTime = percentage * duration;
 
-    audioRef.current.currentTime = percentage * duration;
-    setCurrentTime(percentage * duration);
+    audioRef.current.currentTime = seekTime;
+    setCurrentTime(seekTime);
   };
 
   const formatTime = (seconds: number) => {
@@ -213,13 +223,12 @@ export function AudioVisualizer({
     <Card className={`p-4 ${className}`}>
       <audio
         ref={audioRef}
-        src={URL.createObjectURL(audioFile)}
+        src={objectUrl}
         onTimeUpdate={handleTimeUpdate}
         onEnded={() => setIsPlaying(false)}
       />
 
       <div className="space-y-4">
-        {/* Canvas */}
         <div className="relative w-full">
           <canvas
             ref={canvasRef}
@@ -230,7 +239,6 @@ export function AudioVisualizer({
           />
         </div>
 
-        {/* Controls */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Button
