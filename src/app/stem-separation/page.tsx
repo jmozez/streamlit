@@ -35,6 +35,8 @@ import {
   X,
 } from "lucide-react";
 
+import { preloadOnnxModel } from "@/hooks/use-service-worker";
+
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -150,6 +152,19 @@ export default function StemSeparationPage() {
 
   // Quality mode for speed/quality trade-off
   const [qualityMode, setQualityMode] = useState<QualityMode>('balanced');
+
+  // Model pre-cache state
+  const [modelCacheState, setModelCacheState] = useState<'idle' | 'loading' | 'done' | 'error'>('idle');
+
+  const handlePreloadModel = useCallback(async () => {
+    setModelCacheState('loading');
+    try {
+      await preloadOnnxModel();
+      setModelCacheState('done');
+    } catch {
+      setModelCacheState('error');
+    }
+  }, []);
 
   // Cleanup audio on unmount
   useEffect(() => {
@@ -1034,6 +1049,46 @@ export default function StemSeparationPage() {
               )}
             </CardContent>
           </Card>
+
+          {/* Model Pre-cache strip */}
+          <div className="rounded-lg border bg-muted/30 px-4 py-3 text-sm flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium text-foreground/80">AI Model Cache</span>
+              {modelCacheState === 'idle' && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handlePreloadModel}
+                  className="h-7 text-xs"
+                >
+                  <Download className="h-3.5 w-3.5 mr-1.5" />
+                  Pre-download (172 MB)
+                </Button>
+              )}
+              {modelCacheState === 'loading' && (
+                <span className="flex items-center gap-1.5 text-muted-foreground text-xs">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Caching model for offline use...
+                </span>
+              )}
+              {modelCacheState === 'done' && (
+                <span className="flex items-center gap-1.5 text-green-600 dark:text-green-400 text-xs font-medium">
+                  <CheckCircle className="h-3.5 w-3.5" />
+                  Model cached — offline separation ready
+                </span>
+              )}
+              {modelCacheState === 'error' && (
+                <span className="text-destructive text-xs">
+                  Download failed — model will be fetched on first use
+                </span>
+              )}
+            </div>
+            {modelCacheState === 'idle' && (
+              <p className="text-xs text-muted-foreground">
+                Pre-download the Demucs ONNX model for faster first-run and offline use.
+              </p>
+            )}
+          </div>
         </div>
 
         {/* Middle Column - Results & Visualizer */}

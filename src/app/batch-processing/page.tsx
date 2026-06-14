@@ -3,6 +3,7 @@
 import React, { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { useFileStore, sharedAudioFileToFile } from "@/lib/file-store";
+import { useJobStore } from "@/lib/job-store";
 import {
   Upload,
   Play,
@@ -66,6 +67,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { WorkflowPageShell } from "@/components/workflow-page-shell";
 
 interface BatchFile {
   id: string;
@@ -107,8 +109,11 @@ export default function BatchProcessingPage() {
   const [filterStatus, setFilterStatus] = useState<string>("all");
   const abortRef = useRef(false);
 
-  // Get pending files from file store (set by Dashboard)
-  const { pendingFiles, clearPendingFiles } = useFileStore();
+  // File store — addFiles persists uploads across pages
+  const { addFiles, pendingFiles, clearPendingFiles, sharedAudioFiles } = useFileStore();
+
+  // Job store — tracks processing jobs
+  const { createJob, updateJobProgress, completeJob, failJob } = useJobStore();
 
   const [batchSettings, setBatchSettings] = useState<BatchSettings>({
     maxConcurrent: 3,
@@ -143,8 +148,6 @@ export default function BatchProcessingPage() {
       });
     }
   }, [pendingFiles, clearPendingFiles, toast]);
-
-  const { sharedAudioFiles } = useFileStore();
 
   useEffect(() => {
     const loadSharedFiles = async () => {
