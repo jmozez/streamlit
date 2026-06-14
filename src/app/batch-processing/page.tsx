@@ -6,31 +6,21 @@ import { useFileStore, sharedAudioFileToFile } from "@/lib/file-store";
 import { useJobStore } from "@/lib/job-store";
 import {
   Upload,
-  Play,
   Pause,
   Download,
   Settings,
   FileAudio,
   FolderOpen,
   Clock,
-  TrendingUp,
   Zap,
   CheckCircle,
   AlertCircle,
   Loader2,
-  BarChart3,
   List,
   Grid,
-  Filter,
   Search,
-  RefreshCw,
-  FileText,
-  Database,
-  Archive,
   Trash2,
   Eye,
-  Edit,
-  Copy,
   Layers,
 } from "lucide-react";
 
@@ -44,7 +34,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Input } from "@/components/ui/input";
@@ -74,9 +63,9 @@ interface BatchFile {
   file: File;
   name: string;
   size: string;
-  duration?: number;
   status: "pending" | "processing" | "completed" | "error";
   progress: number;
+  jobId?: string;
   result?: {
     confidence: number;
     notesCount: number;
@@ -100,10 +89,8 @@ interface BatchSettings {
 
 export default function BatchProcessingPage() {
   const { toast } = useToast();
-  const [uploadedFiles, setUploadedFiles] = useState<File[]>([]);
   const [batchFiles, setBatchFiles] = useState<BatchFile[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [currentProcessing, setCurrentProcessing] = useState(0);
   const [viewMode, setViewMode] = useState<"grid" | "list">("list");
   const [searchQuery, setSearchQuery] = useState("");
   const [filterStatus, setFilterStatus] = useState<string>("all");
@@ -143,7 +130,7 @@ export default function BatchProcessingPage() {
       clearPendingFiles();
 
       toast({
-        title: 'Files loaded from dashboard',
+        title: "Files loaded from dashboard",
         description: `${pendingFiles.length} file(s) added to batch queue`,
       });
     }
@@ -159,8 +146,6 @@ export default function BatchProcessingPage() {
         }
 
         if (files.length > 0) {
-          setUploadedFiles(prev => [...prev, ...files]);
-
           const newBatchFiles: BatchFile[] = files.map((file) => ({
             id: Math.random().toString(36).substr(2, 9),
             file,
@@ -171,7 +156,7 @@ export default function BatchProcessingPage() {
             selected: true,
           }));
 
-          setBatchFiles(prev => [...prev, ...newBatchFiles]);
+          setBatchFiles((prev) => [...prev, ...newBatchFiles]);
 
           toast({
             title: "Files loaded",
@@ -196,14 +181,14 @@ export default function BatchProcessingPage() {
       }));
 
       setBatchFiles((prev) => [...prev, ...newBatchFiles]);
-      setUploadedFiles(files);
+      addFiles(files);
 
       toast({
         title: "Files added to batch",
         description: `${files.length} file(s) queued for processing`,
       });
     },
-    [toast]
+    [toast, addFiles]
   );
 
   const startBatchProcessing = useCallback(async () => {
@@ -214,7 +199,7 @@ export default function BatchProcessingPage() {
     if (filesToProcess.length === 0) {
       toast({
         title: "No files to process",
-        description: "Please select files to process",
+        description: "Please select pending files to process",
         variant: "destructive",
       });
       return;
@@ -240,17 +225,29 @@ export default function BatchProcessingPage() {
         const promises = chunk.map(async (batchFile) => {
           if (abortRef.current) return;
 
+          // Create a job entry in the job store with type 'transcription'
+          const jobId = createJob(
+            "transcription",
+            [{ id: batchFile.id, name: batchFile.file.name, size: batchFile.file.size, type: batchFile.file.type }],
+            { quality: batchSettings.quality, outputFormat: batchSettings.outputFormat }
+          );
+
           setBatchFiles((prev) =>
             prev.map((f) =>
               f.id === batchFile.id
-                ? { ...f, status: "processing", progress: 0 }
+                ? { ...f, status: "processing", progress: 0, jobId }
                 : f
             )
           );
 
+          // Simulate processing with progress updates (~1s total)
           for (let progress = 0; progress <= 100; progress += 10) {
-            if (abortRef.current) return;
-            await new Promise((resolve) => setTimeout(resolve, 200));
+            if (abortRef.current) {
+              failJob(jobId, "Cancelled by user");
+              return;
+            }
+            await new Promise((resolve) => setTimeout(resolve, 100));
+            updateJobProgress(jobId, progress, `Processing ${batchFile.name}...`);
             setBatchFiles((prev) =>
               prev.map((f) => (f.id === batchFile.id ? { ...f, progress } : f))
             );
@@ -268,6 +265,8 @@ export default function BatchProcessingPage() {
             processingTime: Math.random() * 5 + 2,
           };
 
+          completeJob(jobId, { metadata: result });
+
           setBatchFiles((prev) =>
             prev.map((f) =>
               f.id === batchFile.id
@@ -282,9 +281,9 @@ export default function BatchProcessingPage() {
 
       toast({
         title: "Batch processing complete",
-        description: `Successfully processed ${filesToProcess.length} files`,
+        description: `Successfully processed ${filesToProcess.length} file(s)`,
       });
-    } catch (error) {
+    } catch {
       toast({
         title: "Batch processing failed",
         description: "An error occurred during processing",
@@ -292,9 +291,8 @@ export default function BatchProcessingPage() {
       });
     } finally {
       setIsProcessing(false);
-      setCurrentProcessing(0);
     }
-  }, [batchFiles, batchSettings.maxConcurrent, toast]);
+  }, [batchFiles, batchSettings, createJob, updateJobProgress, completeJob, failJob, toast]);
 
   const stopBatchProcessing = useCallback(() => {
     abortRef.current = true;
@@ -340,7 +338,6 @@ export default function BatchProcessingPage() {
       return;
     }
 
-    // Simulate export
     completedFiles.forEach((file, index) => {
       setTimeout(() => {
         const blob = new Blob([JSON.stringify(file.result, null, 2)], {
@@ -392,137 +389,144 @@ export default function BatchProcessingPage() {
             Batch Settings
           </Button>
         </DialogTrigger>
-            <DialogContent className="sm:max-w-[500px]">
-              <DialogHeader>
-                <DialogTitle>Batch Processing Settings</DialogTitle>
-                <DialogDescription>
-                  Configure batch processing parameters for optimal workflow.
-                </DialogDescription>
-              </DialogHeader>
-              <div className="grid gap-4 py-4">
-                <div className="space-y-2">
-                  <Label>Max Concurrent Jobs</Label>
-                  <select
-                    value={batchSettings.maxConcurrent}
-                    onChange={(e) =>
-                      setBatchSettings((prev) => ({
-                        ...prev,
-                        maxConcurrent: parseInt(e.target.value),
-                      }))
-                    }
-                    className="w-full p-2 border rounded-md"
-                  >
-                    <option value={1}>1 (Sequential)</option>
-                    <option value={2}>2</option>
-                    <option value={3}>3 (Recommended)</option>
-                    <option value={4}>4</option>
-                    <option value={5}>5</option>
-                  </select>
-                </div>
-                <div className="space-y-2">
-                  <Label>Output Format</Label>
-                  <select
-                    value={batchSettings.outputFormat}
-                    onChange={(e) =>
-                      setBatchSettings((prev) => ({
-                        ...prev,
-                        outputFormat: e.target.value as "mid" | "csv" | "both",
-                      }))
-                    }
-                    className="w-full p-2 border rounded-md"
-                  >
-                    <option value="mid">MIDI Only</option>
-                    <option value="csv">CSV Only</option>
-                    <option value="both">Both MIDI & CSV</option>
-                  </select>
-                </div>
-                <div className="space-y-2">
-                  <Label>Processing Quality</Label>
-                  <select
-                    value={batchSettings.quality}
-                    onChange={(e) =>
-                      setBatchSettings((prev) => ({
-                        ...prev,
-                        quality: e.target.value as "fast" | "balanced" | "high",
-                      }))
-                    }
-                    className="w-full p-2 border rounded-md"
-                  >
-                    <option value="fast">Fast (Lower quality)</option>
-                    <option value="balanced">Balanced</option>
-                    <option value="high">High (Slower)</option>
-                  </select>
-                </div>
-                <div className="border-t pt-4 space-y-3">
-                  <Label className="font-semibold">Processing Options</Label>
-                  <div className="flex items-center justify-between">
-                    <Label className="font-normal">Enable Transcription</Label>
-                    <Switch
-                      checked={batchSettings.enableTranscription}
-                      onCheckedChange={(checked) =>
-                        setBatchSettings((prev) => ({ ...prev, enableTranscription: checked }))
-                      }
-                    />
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <Label className="font-normal">Enable Stem Separation</Label>
-                    <Switch
-                      checked={batchSettings.enableStemSeparation}
-                      onCheckedChange={(checked) =>
-                        setBatchSettings((prev) => ({ ...prev, enableStemSeparation: checked }))
-                      }
-                    />
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <Label className="font-normal">Enable Analysis</Label>
-                    <Switch
-                      checked={batchSettings.enableAnalysis}
-                      onCheckedChange={(checked) =>
-                        setBatchSettings((prev) => ({ ...prev, enableAnalysis: checked }))
-                      }
-                    />
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <Label className="font-normal">Auto Export</Label>
-                    <Switch
-                      checked={batchSettings.autoExport}
-                      onCheckedChange={(checked) =>
-                        setBatchSettings((prev) => ({ ...prev, autoExport: checked }))
-                      }
-                    />
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <Label className="font-normal">Organize by Folder</Label>
-                    <Switch
-                      checked={batchSettings.organizeByFolder}
-                      onCheckedChange={(checked) =>
-                        setBatchSettings((prev) => ({ ...prev, organizeByFolder: checked }))
-                      }
-                    />
-                  </div>
-                </div>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader>
+            <DialogTitle>Batch Processing Settings</DialogTitle>
+            <DialogDescription>
+              Configure batch processing parameters for optimal workflow.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="space-y-2">
+              <Label>Max Concurrent Jobs</Label>
+              <select
+                value={batchSettings.maxConcurrent}
+                onChange={(e) =>
+                  setBatchSettings((prev) => ({
+                    ...prev,
+                    maxConcurrent: parseInt(e.target.value),
+                  }))
+                }
+                className="w-full p-2 border rounded-md bg-background"
+              >
+                <option value={1}>1 (Sequential)</option>
+                <option value={2}>2</option>
+                <option value={3}>3 (Recommended)</option>
+                <option value={4}>4</option>
+                <option value={5}>5</option>
+              </select>
+            </div>
+            <div className="space-y-2">
+              <Label>Output Format</Label>
+              <select
+                value={batchSettings.outputFormat}
+                onChange={(e) =>
+                  setBatchSettings((prev) => ({
+                    ...prev,
+                    outputFormat: e.target.value as "mid" | "csv" | "both",
+                  }))
+                }
+                className="w-full p-2 border rounded-md bg-background"
+              >
+                <option value="mid">MIDI Only</option>
+                <option value="csv">CSV Only</option>
+                <option value="both">Both MIDI &amp; CSV</option>
+              </select>
+            </div>
+            <div className="space-y-2">
+              <Label>Processing Quality</Label>
+              <select
+                value={batchSettings.quality}
+                onChange={(e) =>
+                  setBatchSettings((prev) => ({
+                    ...prev,
+                    quality: e.target.value as "fast" | "balanced" | "high",
+                  }))
+                }
+                className="w-full p-2 border rounded-md bg-background"
+              >
+                <option value="fast">Fast (Lower quality)</option>
+                <option value="balanced">Balanced</option>
+                <option value="high">High (Slower)</option>
+              </select>
+            </div>
+            <div className="border-t pt-4 space-y-3">
+              <Label className="font-semibold">Processing Options</Label>
+              <div className="flex items-center justify-between">
+                <Label className="font-normal">Enable Transcription</Label>
+                <Switch
+                  checked={batchSettings.enableTranscription}
+                  onCheckedChange={(checked) =>
+                    setBatchSettings((prev) => ({ ...prev, enableTranscription: checked }))
+                  }
+                />
               </div>
-            </DialogContent>
-          </Dialog>
-          <Button
-            onClick={isProcessing ? stopBatchProcessing : startBatchProcessing}
-            disabled={!isProcessing && stats.selected === 0}
-          >
-            {isProcessing ? (
-              <>
-                <Pause className="h-4 w-4 mr-2" />
-                Stop Processing
-              </>
-            ) : (
-              <>
-                <Zap className="h-4 w-4 mr-2" />
-                Process {stats.selected} Files
-              </>
-            )}
-          </Button>
-        </div>
-      </div>
+              <div className="flex items-center justify-between">
+                <Label className="font-normal">Enable Stem Separation</Label>
+                <Switch
+                  checked={batchSettings.enableStemSeparation}
+                  onCheckedChange={(checked) =>
+                    setBatchSettings((prev) => ({ ...prev, enableStemSeparation: checked }))
+                  }
+                />
+              </div>
+              <div className="flex items-center justify-between">
+                <Label className="font-normal">Enable Analysis</Label>
+                <Switch
+                  checked={batchSettings.enableAnalysis}
+                  onCheckedChange={(checked) =>
+                    setBatchSettings((prev) => ({ ...prev, enableAnalysis: checked }))
+                  }
+                />
+              </div>
+              <div className="flex items-center justify-between">
+                <Label className="font-normal">Auto Export</Label>
+                <Switch
+                  checked={batchSettings.autoExport}
+                  onCheckedChange={(checked) =>
+                    setBatchSettings((prev) => ({ ...prev, autoExport: checked }))
+                  }
+                />
+              </div>
+              <div className="flex items-center justify-between">
+                <Label className="font-normal">Organize by Folder</Label>
+                <Switch
+                  checked={batchSettings.organizeByFolder}
+                  onCheckedChange={(checked) =>
+                    setBatchSettings((prev) => ({ ...prev, organizeByFolder: checked }))
+                  }
+                />
+              </div>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+      <Button
+        onClick={isProcessing ? stopBatchProcessing : startBatchProcessing}
+        disabled={!isProcessing && stats.selected === 0}
+      >
+        {isProcessing ? (
+          <>
+            <Pause className="h-4 w-4 mr-2" />
+            Stop Processing
+          </>
+        ) : (
+          <>
+            <Zap className="h-4 w-4 mr-2" />
+            Process {stats.selected} Files
+          </>
+        )}
+      </Button>
+    </div>
+  );
 
+  return (
+    <WorkflowPageShell
+      currentStep="upload"
+      title="Batch Processing"
+      description="Process multiple audio files through the full pipeline"
+      actions={batchHeaderActions}
+    >
       {/* Stats Overview */}
       <div className="grid gap-4 md:grid-cols-5">
         <Card>
@@ -583,19 +587,18 @@ export default function BatchProcessingPage() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-4">
-        {/* Left Column - Upload & Settings */}
+        {/* Left Column - Upload */}
         <div className="space-y-6">
-          {/* Files in Queue - redirect to Dashboard if empty */}
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Upload className="h-5 w-5" />
-                {batchFiles.length > 0 ? `Files in Queue (${batchFiles.length})` : 'No Files in Queue'}
+                {batchFiles.length > 0 ? `Files in Queue (${batchFiles.length})` : "No Files in Queue"}
               </CardTitle>
               <CardDescription>
                 {batchFiles.length > 0
-                  ? 'Ready for batch processing'
-                  : 'Upload audio files from the Dashboard'}
+                  ? "Ready for batch processing"
+                  : "Upload audio files to process"}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -603,7 +606,7 @@ export default function BatchProcessingPage() {
                 files={[]}
                 onFilesChange={handleFileUpload}
                 maxFiles={50}
-                accept={['audio/*']}
+                accept={["audio/*"]}
               />
 
               <div className="flex items-center gap-2">
@@ -643,7 +646,7 @@ export default function BatchProcessingPage() {
           {/* Controls */}
           <Card>
             <CardContent className="p-4">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between flex-wrap gap-2">
                 <div className="flex items-center gap-2">
                   <div className="relative">
                     <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
@@ -786,10 +789,7 @@ export default function BatchProcessingPage() {
                                 <span>{batchFile.result.notesCount} notes</span>
                                 <span>•</span>
                                 <span>
-                                  {(batchFile.result.confidence * 100).toFixed(
-                                    1
-                                  )}
-                                  % confidence
+                                  {(batchFile.result.confidence * 100).toFixed(1)}% confidence
                                 </span>
                                 <span>•</span>
                                 <span>
@@ -855,7 +855,7 @@ export default function BatchProcessingPage() {
                   Processing batch... ({stats.processing}/{stats.selected})
                 </p>
                 <Progress
-                  value={(stats.completed / stats.selected) * 100}
+                  value={stats.selected > 0 ? (stats.completed / stats.selected) * 100 : 0}
                   className="w-full"
                 />
               </div>
@@ -866,6 +866,6 @@ export default function BatchProcessingPage() {
           </CardContent>
         </Card>
       )}
-    </div>
+    </WorkflowPageShell>
   );
 }
