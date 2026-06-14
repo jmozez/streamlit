@@ -383,27 +383,15 @@ export default function BatchProcessingPage() {
     selected: batchFiles.filter((f) => f.selected).length,
   };
 
-  return (
-    <div className="flex-1 space-y-6 p-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold flex items-center gap-2">
-            <FolderOpen className="h-8 w-8 text-primary" />
-            Batch Processing
-          </h1>
-          <p className="text-muted-foreground">
-            Process multiple audio files simultaneously with automated workflows
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <Dialog>
-            <DialogTrigger asChild>
-              <Button variant="outline">
-                <Settings className="h-4 w-4 mr-2" />
-                Batch Settings
-              </Button>
-            </DialogTrigger>
+  const batchHeaderActions = (
+    <div className="flex items-center gap-3">
+      <Dialog>
+        <DialogTrigger asChild>
+          <Button variant="outline">
+            <Settings className="h-4 w-4 mr-2" />
+            Batch Settings
+          </Button>
+        </DialogTrigger>
             <DialogContent className="sm:max-w-[500px]">
               <DialogHeader>
                 <DialogTitle>Batch Processing Settings</DialogTitle>
