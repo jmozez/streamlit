@@ -189,7 +189,12 @@ export const useFileStore = create<FileStoreState>()(
       // ===== Local Folder Connection Implementation =====
       directoryHandle: null,
       localFiles: [],
+      // Returns true if the File System Access API is available (Chrome/Edge),
+      // false if the caller should fall back to <input webkitdirectory>.
       connectLocalFolder: async () => {
+        if (!('showDirectoryPicker' in window)) {
+          throw new DOMException('showDirectoryPicker is not supported in this browser', 'NotSupportedError');
+        }
         try {
           // @ts-ignore - File System Access API types might be missing in some envs
           const handle = await window.showDirectoryPicker();
@@ -205,11 +210,9 @@ export const useFileStore = create<FileStoreState>()(
             }
           }
 
-          // Persist handle + raw file list for session use
           set({ directoryHandle: handle, localFiles: files });
 
           if (files.length > 0) {
-            // Route through addFiles so files land in the registry and sharedAudioFiles
             await get().addFiles(files);
           }
 
