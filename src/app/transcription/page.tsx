@@ -57,6 +57,7 @@ import { Label } from "@/components/ui/label";
 import { transcribeWithBasicPitch, isBasicPitchAvailable } from "@/lib/basic-pitch-service";
 import { loadTranscriptionResults, saveTranscriptionResults, clearTranscriptionResults } from "@/lib/transcription-store";
 import { WorkflowPageShell } from '@/components/workflow-page-shell';
+import { decodeAudioFile } from '@/services/audio-engine';
 
 interface TranscriptionResult {
   id: string;
@@ -199,15 +200,12 @@ export default function TranscriptionPage() {
 
         // Try to decode audio file to AudioBuffer
         let audioBuffer: AudioBuffer;
-        const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
 
         try {
-          const arrayBuffer = await file.arrayBuffer();
-          audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
+          audioBuffer = await decodeAudioFile(file);
         } catch (decodeError) {
           console.warn(`Failed to decode ${file.name}:`, decodeError);
           skippedFiles.push(file.name);
-          await audioContext.close();
           toast({
             title: `Skipping ${file.name}`,
             description: "Unable to decode audio. File may be corrupted or in an unsupported format.",

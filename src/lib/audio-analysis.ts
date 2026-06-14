@@ -945,21 +945,12 @@ export async function analyzeAudio(
  */
 // Use OfflineAudioContext for more reliable batch decoding without hitting hardware limits
 export async function decodeAudioFile(file: File): Promise<AudioBuffer> {
-  const arrayBuffer = await file.arrayBuffer();
-
-  // Create a temporary context just to decode
-  const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
-  const audioContext = new AudioContextClass();
-
+  const { decodeAudioFile: engineDecodeAudioFile } = await import('@/services/audio-engine');
   try {
-    const audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
-    return audioBuffer;
+    return await engineDecodeAudioFile(file);
   } catch (error) {
     console.error("Audio decoding failed:", error);
     throw new Error('Failed to decode audio file. The format may not be supported.');
-  } finally {
-    // Always close the context to release resources
-    await audioContext.close();
   }
 }
 

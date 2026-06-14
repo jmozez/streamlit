@@ -1,15 +1,15 @@
 import { DemucsProcessor } from 'demucs-web';
 import * as ort from 'onnxruntime-web';
+import type {
+  WorkerInboundMessage,
+  WorkerOutboundMessage,
+  QualityMode,
+  SeparationResult,
+} from './demucs-protocol';
 
-// Define message types
-export type WorkerMessage =
-  | { type: 'separate'; left: Float32Array; right: Float32Array; sampleRate: number; qualityMode: 'fast' | 'balanced' | 'quality' }
-  | { type: 'preload' };
-
-export type WorkerResponse =
-  | { type: 'progress'; stage: string; percent: number; message: string }
-  | { type: 'complete'; result: any } // Result has un-serialized buffers
-  | { type: 'error'; message: string };
+// Re-export as aliases for backwards-compat within this file
+type WorkerMessage = WorkerInboundMessage;
+type WorkerResponse = WorkerOutboundMessage;
 
 // Internal state
 const MODEL_URL = 'https://huggingface.co/timcsy/demucs-web-onnx/resolve/main/htdemucs_embedded.onnx';
@@ -29,7 +29,7 @@ const postProgress = (stage: string, percent: number, message: string) => {
 };
 
 // Helper: Initialize processor
-const initProcessor = async (qualityMode: 'fast' | 'balanced' | 'quality') => {
+const initProcessor = async (qualityMode: QualityMode) => {
   // Reset if quality changed
   if (processorInstance && currentProcessorQuality !== qualityMode) {
     console.log(`[Worker] Quality changed to ${qualityMode}, resetting processor`);
@@ -85,8 +85,8 @@ const initProcessor = async (qualityMode: 'fast' | 'balanced' | 'quality') => {
 };
 
 // Message Handler
-self.onmessage = async (e: MessageEvent) => {
-  const msg = e.data as WorkerMessage;
+self.onmessage = async (e: MessageEvent<WorkerInboundMessage>) => {
+  const msg = e.data;
 
   try {
     if (msg.type === 'preload') {
@@ -95,7 +95,7 @@ self.onmessage = async (e: MessageEvent) => {
     }
 
     else if (msg.type === 'separate') {
-      const { left, right, sampleRate, qualityMode } = msg;
+      const { callId, left, right, sampleRate, qualityMode } = msg;
 
       postProgress('loading', 5, 'Initializing worker...');
 
@@ -126,34 +126,41 @@ self.onmessage = async (e: MessageEvent) => {
 
       // 3. Separate
       postProgress('processing', 40, 'Starting stem separation...');
-      const result = await processorInstance!.separate(processLeft, processRight);
+      const raw = await processorInstance!.separate(processLeft, processRight);
 
       postProgress('processing', 95, 'Finalizing separated stems...');
 
       // 4. Transfer results
-      // We send back raw Float32Arrays for the main thread to convert to AudioBuffers
-      self.postMessage({
+      // We send back raw Float32Arrays for the main thread to convert to AudioBuffers.
+      // SeparationResult typing ensures the shape matches CompleteResponse.result.
+      const result: SeparationResult = {
+        drums: raw.drums,
+        bass: raw.bass,
+        vocals: raw.vocals,
+        other: raw.other,
+      };
+
+      const completeMsg: WorkerOutboundMessage = {
         type: 'complete',
-        result: {
-          drums: result.drums,
-          bass: result.bass,
-          vocals: result.vocals,
-          other: result.other
-        }
-      }, {
+        callId,
+        sampleRate: 44100,
+        result,
+      };
+
+      self.postMessage(completeMsg, {
         transfer: [
           result.drums.left.buffer, result.drums.right.buffer,
           result.bass.left.buffer, result.bass.right.buffer,
           result.vocals.left.buffer, result.vocals.right.buffer,
-          result.other.left.buffer, result.other.right.buffer
-        ]
-      } as any);
+          result.other.left.buffer, result.other.right.buffer,
+        ],
+      } as StructuredSerializeOptions);
     }
   } catch (err) {
-    console.error('[Worker] Error:', err);
-    self.postMessage({
+    const errorMsg: WorkerOutboundMessage = {
       type: 'error',
-      message: err instanceof Error ? err.message : 'Unknown worker error'
-    });
+      message: err instanceof Error ? err.message : 'Unknown worker error',
+    };
+    self.postMessage(errorMsg);
   }
 };

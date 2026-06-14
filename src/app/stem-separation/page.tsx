@@ -64,6 +64,7 @@ import StemSeparationViewer from "@/components/StemSeparationViewer";
 import { separateAudioWithDemucs, audioBufferToWavBlob, checkBrowserSupport, SeparationProgress, QualityMode } from "@/lib/demucs-service";
 import { useRouter } from "next/navigation";
 import { WorkflowPageShell } from "@/components/workflow-page-shell";
+import { getSharedAudioContext } from "@/services/audio-engine";
 
 interface StemTrack {
   id: string;
@@ -434,8 +435,7 @@ export default function StemSeparationPage() {
 
     try {
       const newResults: SeparationResult[] = [];
-      const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
-      const audioContext = new AudioContext();
+      const audioContext = getSharedAudioContext();
 
       // Only process selected files
       const filesToProcess = uploadedFiles.filter((_, idx) => selectedFileIndices.has(idx));

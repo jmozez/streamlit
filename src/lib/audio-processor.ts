@@ -38,14 +38,10 @@ export interface SpectralFeatures {
   frequencies: Float32Array;
 }
 
-// Audio context singleton
-let audioContext: AudioContext | null = null;
+import { getSharedAudioContext } from '@/services/audio-engine';
 
 export function getAudioContext(): AudioContext {
-  if (!audioContext) {
-    audioContext = new AudioContext();
-  }
-  return audioContext;
+  return getSharedAudioContext();
 }
 
 /**
