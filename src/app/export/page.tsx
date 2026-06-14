@@ -54,6 +54,7 @@ import { loadStemResults } from '@/lib/stem-store';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { WorkflowPageShell } from '@/components/workflow-page-shell';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Progress } from '@/components/ui/progress';
@@ -353,27 +354,26 @@ export default function ExportPage() {
     }
   ];
 
+  const exportHeaderActions = (
+    <div className="flex items-center gap-2">
+      <Button variant="outline" size="sm">
+        <RefreshCw className="h-4 w-4 mr-2" />
+        Refresh
+      </Button>
+      <Button>
+        <DownloadCloud className="h-4 w-4 mr-2" />
+        Quick Export
+      </Button>
+    </div>
+  );
+
   return (
-    <div className="container mx-auto p-6 space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold">Export Center</h1>
-          <p className="text-muted-foreground">
-            Export your processed audio data in various formats
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm">
-            <RefreshCw className="h-4 w-4 mr-2" />
-            Refresh
-          </Button>
-          <Button>
-            <DownloadCloud className="h-4 w-4 mr-2" />
-            Quick Export
-          </Button>
-        </div>
-      </div>
+    <WorkflowPageShell
+      currentStep="export"
+      title="Export"
+      description="Download MIDI, stems, and data in multiple formats"
+      actions={exportHeaderActions}
+    >
 
       <Tabs value={currentTab} onValueChange={setCurrentTab}>
         <TabsList className="grid w-full grid-cols-4">
@@ -825,6 +825,6 @@ export default function ExportPage() {
           </Card>
         </TabsContent>
       </Tabs>
-    </div>
+    </WorkflowPageShell>
   );
 }

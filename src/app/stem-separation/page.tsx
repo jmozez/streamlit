@@ -63,6 +63,7 @@ import { FileSelectorDialog } from "@/components/file-selector-dialog";
 import StemSeparationViewer from "@/components/StemSeparationViewer";
 import { separateAudioWithDemucs, audioBufferToWavBlob, checkBrowserSupport, SeparationProgress, QualityMode } from "@/lib/demucs-service";
 import { useRouter } from "next/navigation";
+import { WorkflowPageShell } from "@/components/workflow-page-shell";
 
 interface StemTrack {
   id: string;
@@ -760,117 +761,113 @@ export default function StemSeparationPage() {
     setCurrentPlayingStem(stem.id);
   }, [currentPlayingStem, toast]);
 
-  return (
-    <div className="flex-1 space-y-6 p-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold flex items-center gap-2">
-            <Layers className="h-8 w-8 text-primary" />
-            Stem Separation
-          </h1>
-          <p className="text-muted-foreground">
-            Isolate individual instruments and analyze them independently
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <Dialog>
-            <DialogTrigger asChild>
-              <Button variant="outline">
-                <Settings className="h-4 w-4 mr-2" />
-                Advanced Settings
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="sm:max-w-[500px]">
-              <DialogHeader>
-                <DialogTitle>Advanced Separation Settings</DialogTitle>
-                <DialogDescription>
-                  Configure stem separation parameters for optimal results.
-                </DialogDescription>
-              </DialogHeader>
-              <div className="grid gap-4 py-4">
-                {/* Model Info */}
-                <div className="p-3 bg-muted/50 rounded-lg text-sm">
-                  <p className="font-medium mb-1">🤖 Demucs htdemucs Model</p>
-                  <p className="text-muted-foreground text-xs">
-                    State-of-the-art ML model for music source separation. Runs entirely in your browser.
-                  </p>
-                </div>
+  const stemHeaderActions = (
+    <div className="flex items-center gap-3">
+      <Dialog>
+        <DialogTrigger asChild>
+          <Button variant="outline">
+            <Settings className="h-4 w-4 mr-2" />
+            Advanced Settings
+          </Button>
+        </DialogTrigger>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader>
+            <DialogTitle>Advanced Separation Settings</DialogTitle>
+            <DialogDescription>
+              Configure stem separation parameters for optimal results.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            {/* Model Info */}
+            <div className="p-3 bg-muted/50 rounded-lg text-sm">
+              <p className="font-medium mb-1">🤖 Demucs htdemucs Model</p>
+              <p className="text-muted-foreground text-xs">
+                State-of-the-art ML model for music source separation. Runs entirely in your browser.
+              </p>
+            </div>
 
-                {/* Processing Speed */}
-                <div className="space-y-2">
-                  <Label>Processing Speed</Label>
-                  <select
-                    value={qualityMode}
-                    onChange={(e) => setQualityMode(e.target.value as QualityMode)}
-                    className="w-full p-2 border rounded-md bg-background"
-                  >
-                    <option value="fast">⚡ Fast (~2x faster, lower quality)</option>
-                    <option value="balanced">⚖️ Balanced (default)</option>
-                    <option value="quality">🎵 High Quality (slower, best results)</option>
-                  </select>
-                  <p className="text-xs text-muted-foreground">
-                    Fast mode reduces segment overlap for quicker processing.
-                  </p>
-                </div>
+            {/* Processing Speed */}
+            <div className="space-y-2">
+              <Label>Processing Speed</Label>
+              <select
+                value={qualityMode}
+                onChange={(e) => setQualityMode(e.target.value as QualityMode)}
+                className="w-full p-2 border rounded-md bg-background"
+              >
+                <option value="fast">⚡ Fast (~2x faster, lower quality)</option>
+                <option value="balanced">⚖️ Balanced (default)</option>
+                <option value="quality">🎵 High Quality (slower, best results)</option>
+              </select>
+              <p className="text-xs text-muted-foreground">
+                Fast mode reduces segment overlap for quicker processing.
+              </p>
+            </div>
 
-                {/* Output Stems Info */}
-                <div className="border-t pt-4 space-y-3">
-                  <Label className="font-semibold">Output Stems (4-stem model)</Label>
-                  <div className="grid grid-cols-2 gap-2 text-sm">
-                    <div className="flex items-center gap-2 p-2 bg-muted/30 rounded">
-                      <span className="w-2 h-2 rounded-full bg-orange-500" />
-                      <span>Drums</span>
-                    </div>
-                    <div className="flex items-center gap-2 p-2 bg-muted/30 rounded">
-                      <span className="w-2 h-2 rounded-full bg-purple-500" />
-                      <span>Bass</span>
-                    </div>
-                    <div className="flex items-center gap-2 p-2 bg-muted/30 rounded">
-                      <span className="w-2 h-2 rounded-full bg-pink-500" />
-                      <span>Vocals</span>
-                    </div>
-                    <div className="flex items-center gap-2 p-2 bg-muted/30 rounded">
-                      <span className="w-2 h-2 rounded-full bg-green-500" />
-                      <span>Other (guitars, keys, synths)</span>
-                    </div>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    The htdemucs model always outputs all 4 stems. Each stem is automatically saved after processing.
-                  </p>
+            {/* Output Stems Info */}
+            <div className="border-t pt-4 space-y-3">
+              <Label className="font-semibold">Output Stems (4-stem model)</Label>
+              <div className="grid grid-cols-2 gap-2 text-sm">
+                <div className="flex items-center gap-2 p-2 bg-muted/30 rounded">
+                  <span className="w-2 h-2 rounded-full bg-orange-500" />
+                  <span>Drums</span>
                 </div>
-
-                {/* Technical Info */}
-                <div className="border-t pt-4 space-y-2">
-                  <Label className="font-semibold">Technical Details</Label>
-                  <div className="text-xs text-muted-foreground space-y-1">
-                    <p>• Model: htdemucs_embedded.onnx (~172MB)</p>
-                    <p>• Sample Rate: 44.1kHz (resampled automatically)</p>
-                    <p>• Output: Stereo stems with same duration as input</p>
-                    <p>• Backend: ONNX Runtime (WebGPU when available)</p>
-                  </div>
+                <div className="flex items-center gap-2 p-2 bg-muted/30 rounded">
+                  <span className="w-2 h-2 rounded-full bg-purple-500" />
+                  <span>Bass</span>
+                </div>
+                <div className="flex items-center gap-2 p-2 bg-muted/30 rounded">
+                  <span className="w-2 h-2 rounded-full bg-pink-500" />
+                  <span>Vocals</span>
+                </div>
+                <div className="flex items-center gap-2 p-2 bg-muted/30 rounded">
+                  <span className="w-2 h-2 rounded-full bg-green-500" />
+                  <span>Other (guitars, keys, synths)</span>
                 </div>
               </div>
-            </DialogContent>
-          </Dialog>
-          <Button
-            onClick={startSeparation}
-            disabled={isProcessing || uploadedFiles.length === 0}
-          >
-            {isProcessing ? (
-              <>
-                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                Separating...
-              </>
-            ) : (
-              <>
-                <Zap className="h-4 w-4 mr-2" />
-                Start Separation
-              </>
-            )}
-          </Button>
-        </div>
-      </div>
+              <p className="text-xs text-muted-foreground">
+                The htdemucs model always outputs all 4 stems. Each stem is automatically saved after processing.
+              </p>
+            </div>
+
+            {/* Technical Info */}
+            <div className="border-t pt-4 space-y-2">
+              <Label className="font-semibold">Technical Details</Label>
+              <div className="text-xs text-muted-foreground space-y-1">
+                <p>• Model: htdemucs_embedded.onnx (~172MB)</p>
+                <p>• Sample Rate: 44.1kHz (resampled automatically)</p>
+                <p>• Output: Stereo stems with same duration as input</p>
+                <p>• Backend: ONNX Runtime (WebGPU when available)</p>
+              </div>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+      <Button
+        onClick={startSeparation}
+        disabled={isProcessing || uploadedFiles.length === 0}
+      >
+        {isProcessing ? (
+          <>
+            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+            Separating...
+          </>
+        ) : (
+          <>
+            <Zap className="h-4 w-4 mr-2" />
+            Start Separation
+          </>
+        )}
+      </Button>
+    </div>
+  );
+
+  return (
+    <WorkflowPageShell
+      currentStep="stem-separation"
+      title="Stem Separation"
+      description="Isolate vocals, drums, bass, and other instruments using AI"
+      actions={stemHeaderActions}
+    >
 
       {/* Progress Bar - shows during processing */}
       {isProcessing && (
@@ -1338,6 +1335,6 @@ export default function StemSeparationPage() {
       </div>
 
 
-    </div>
+    </WorkflowPageShell>
   );
 }

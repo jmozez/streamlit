@@ -34,9 +34,9 @@ interface WorkflowPageShellProps {
 
 const STEPS: { id: WorkflowStep; label: string; href: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'upload', label: 'Upload', href: '/dashboard', icon: Upload },
-  { id: 'stem-separation', label: 'Separate', href: '/stem-separation', icon: Headphones },
-  { id: 'transcription', label: 'Transcribe', href: '/transcription', icon: Mic },
-  { id: 'audio-analysis', label: 'Analyze', href: '/audio-analysis', icon: BarChart3 },
+  { id: 'stem-separation', label: 'Stem Separation', href: '/stem-separation', icon: Headphones },
+  { id: 'transcription', label: 'Transcription', href: '/transcription', icon: Mic },
+  { id: 'audio-analysis', label: 'Audio Analysis', href: '/audio-analysis', icon: BarChart3 },
   { id: 'export', label: 'Export', href: '/export', icon: Download },
 ];
 
