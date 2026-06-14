@@ -14,6 +14,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage, StateStorage } from 'zustand/middleware';
 import { get, set, del } from 'idb-keyval';
+import { clientLogger } from '@/lib/logger';
 
 // IndexedDB storage adapter for Zustand
 const storage: StateStorage = {
@@ -126,16 +127,6 @@ interface FileStoreState {
   setFileError: (id: string, error: string) => void;
   removeFile: (id: string) => void;
 
-  // ===== Stats =====
-  fileStats: {
-    total: number;
-    uploaded: number;
-    stemsExtracted: number;
-    transcribed: number;
-    analyzed: number;
-    exported: number;
-    error: number;
-  };
 }
 
 export const useFileStore = create<FileStoreState>()(
@@ -163,32 +154,36 @@ export const useFileStore = create<FileStoreState>()(
 
       // ===== Unified add action implementation =====
       addFiles: async (files: File[]) => {
-        // 1. Set immediate session state
         set({ pendingFiles: files, activeFiles: files });
 
-        // 2. Process for persistence (async)
-        // console.log('🔄 Persisting', files.length, 'files to storage...');
-        try {
-          const sharedFilesPromises = files.map(file => fileToSharedAudioFile(file));
-          const sharedFiles = await Promise.all(sharedFilesPromises);
+        // Register File objects in the session registry (no base64)
+        const { registerFile } = await import('@/lib/file-registry');
 
-          set((state) => {
-            // Merge with existing shared files, avoiding duplicates by name
-            const newSharedFiles = [...state.sharedAudioFiles];
-            sharedFiles.forEach(file => {
-              const infoIndex = newSharedFiles.findIndex(f => f.name === file.name);
-              if (infoIndex >= 0) {
-                newSharedFiles[infoIndex] = file;
-              } else {
-                newSharedFiles.push(file);
-              }
-            });
-            return { sharedAudioFiles: newSharedFiles };
+        const sharedFiles: SharedAudioFile[] = files.map(file => {
+          const id = `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+          registerFile(id, file);
+          return {
+            id,
+            name: file.name,
+            type: file.type,
+            size: file.size,
+            lastModified: file.lastModified,
+            // No audioDataUrl — file lives in the registry
+            status: 'uploaded' as FileStatus,
+            progress: 0,
+            stepTimestamps: { uploaded: Date.now() },
+          };
+        });
+
+        set((state) => {
+          const merged = [...state.sharedAudioFiles];
+          sharedFiles.forEach(file => {
+            const idx = merged.findIndex(f => f.name === file.name);
+            if (idx >= 0) merged[idx] = file;
+            else merged.push(file);
           });
-          // console.log('✅ Files persisted successfully');
-        } catch (err) {
-          console.error('❌ Failed to persist files:', err);
-        }
+          return { sharedAudioFiles: merged };
+        });
       },
 
       // ===== Local Folder Connection Implementation =====
@@ -220,7 +215,7 @@ export const useFileStore = create<FileStoreState>()(
 
         } catch (err) {
           if ((err as Error).name !== 'AbortError') {
-            console.error('Failed to connect folder:', err);
+            clientLogger.error('Failed to connect folder', err);
             throw err;
           }
         }
@@ -264,33 +259,29 @@ export const useFileStore = create<FileStoreState>()(
         ),
       })),
 
-      updateFileStep: (id, step) => set((state) => ({
-        sharedAudioFiles: state.sharedAudioFiles.map((f) =>
-          f.id === id
-            ? {
-                ...f,
-                status: step === 'stemsExtracted'
-                  ? 'stems_extracted'
-                  : step === 'transcribed'
-                    ? 'transcribed'
-                    : step === 'analyzed'
-                      ? 'analyzed'
-                      : 'exported',
-                progress: 0,
-                stepTimestamps: {
-                  ...f.stepTimestamps,
-                  [step === 'stemsExtracted'
-                    ? 'stemsExtracted'
-                    : step === 'transcribed'
-                      ? 'transcribed'
-                      : step === 'analyzed'
-                        ? 'analyzed'
-                        : 'exported']: Date.now(),
-                },
-              }
-            : f
-        ),
-      })),
+      updateFileStep: (id, step) => set((state) => {
+        const statusMap: Record<typeof step, FileStatus> = {
+          stemsExtracted: 'stems_extracted',
+          transcribed: 'transcribed',
+          analyzed: 'analyzed',
+          exported: 'exported',
+        };
+        return {
+          sharedAudioFiles: state.sharedAudioFiles.map((f) =>
+            f.id === id
+              ? {
+                  ...f,
+                  status: statusMap[step],
+                  progress: 100,
+                  stepTimestamps: {
+                    ...f.stepTimestamps,
+                    [step]: Date.now(),
+                  },
+                }
+              : f
+          ),
+        };
+      }),
 
       setFileError: (id, error) => set((state) => ({
         sharedAudioFiles: state.sharedAudioFiles.map((f) =>
@@ -302,29 +293,18 @@ export const useFileStore = create<FileStoreState>()(
         sharedAudioFiles: state.sharedAudioFiles.filter((f) => f.id !== id),
       })),
 
-      // ===== Stats (computed from sharedAudioFiles) =====
-      get fileStats() {
-        const files = get().sharedAudioFiles;
-        return {
-          total: files.length,
-          uploaded: files.filter((f) => f.status === 'uploaded').length,
-          stemsExtracted: files.filter((f) => f.status === 'stems_extracted').length,
-          transcribed: files.filter((f) => f.status === 'transcribed').length,
-          analyzed: files.filter((f) => f.status === 'analyzed').length,
-          exported: files.filter((f) => f.status === 'exported').length,
-          error: files.filter((f) => f.status === 'error').length,
-        };
-      },
+      // fileStats is intentionally omitted from state — use the useFileStats hook below
     }),
     {
       name: 'file-store',
-      storage: createJSONStorage(() => storage), // Use IndexedDB storage
-      // Only persist these fields
+      storage: createJSONStorage(() => storage),
       partialize: (state) => ({
         pianoRollNotes: state.pianoRollNotes,
         lastProcessedFileName: state.lastProcessedFileName,
         hasPendingPianoRollNotes: state.hasPendingPianoRollNotes,
-        sharedAudioFiles: state.sharedAudioFiles, // Persist large audio files safely in IDB
+        // Strip audio data before persisting to avoid IndexedDB quota exhaustion.
+        // File metadata (name, size, status) is kept; the actual bytes are not.
+        sharedAudioFiles: state.sharedAudioFiles.map(({ audioDataUrl: _, ...rest }) => rest),
         hasTranscriptionResults: state.hasTranscriptionResults,
       }),
     }
@@ -357,9 +337,14 @@ export async function fileToSharedAudioFile(file: File): Promise<SharedAudioFile
 }
 
 /**
- * Convert SharedAudioFile back to File object
+ * Convert SharedAudioFile back to File object.
+ * Checks the session registry first; falls back to base64 for persisted files.
  */
 export async function sharedAudioFileToFile(sharedFile: SharedAudioFile): Promise<File | null> {
+  const { getRegisteredFile } = await import('@/lib/file-registry');
+  const registered = getRegisteredFile(sharedFile.id);
+  if (registered) return registered;
+
   if (!sharedFile.audioDataUrl) return null;
 
   try {
@@ -370,7 +355,7 @@ export async function sharedAudioFileToFile(sharedFile: SharedAudioFile): Promis
       lastModified: sharedFile.lastModified,
     });
   } catch (error) {
-    console.error('Failed to convert shared audio file:', error);
+    clientLogger.error('Failed to convert shared audio file', error);
     return null;
   }
 }
@@ -387,6 +372,25 @@ type RawNote = {
   velocity?: number;
   confidence?: number;
 };
+
+/**
+ * Reactive selector hook for file statistics.
+ * Replaces the non-reactive getter that was embedded in Zustand state.
+ */
+export function useFileStats() {
+  return useFileStore((state) => {
+    const files = state.sharedAudioFiles;
+    return {
+      total: files.length,
+      uploaded: files.filter((f) => f.status === 'uploaded').length,
+      stemsExtracted: files.filter((f) => f.status === 'stems_extracted').length,
+      transcribed: files.filter((f) => f.status === 'transcribed').length,
+      analyzed: files.filter((f) => f.status === 'analyzed').length,
+      exported: files.filter((f) => f.status === 'exported').length,
+      error: files.filter((f) => f.status === 'error').length,
+    };
+  });
+}
 
 // Helper function to convert notes to the format expected by Note Editor
 export function convertToSharedNotes(notes: RawNote[]): SharedNote[] {

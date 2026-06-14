@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { withSentryConfig } from "@sentry/nextjs";
 
 const nextConfig: NextConfig = {
   output: "standalone",
@@ -44,6 +45,26 @@ const nextConfig: NextConfig = {
             key: 'Cross-Origin-Embedder-Policy',
             value: 'require-corp',
           },
+          {
+            key: 'Content-Security-Policy',
+            value: [
+              "default-src 'self'",
+              // Next.js inline scripts + WASM eval required for ONNX Runtime
+              "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://unpkg.com",
+              "style-src 'self' 'unsafe-inline'",
+              // Fonts, CDN assets, HuggingFace model downloads
+              "font-src 'self' data:",
+              "img-src 'self' data: blob: https:",
+              // WASM blobs + object URLs for audio
+              "worker-src 'self' blob:",
+              "connect-src 'self' https://unpkg.com https://huggingface.co https://nominatim.openstreetmap.org https://api.replicate.com",
+              "media-src 'self' blob: data:",
+              "object-src 'none'",
+              "base-uri 'self'",
+              "form-action 'self'",
+              "frame-ancestors 'none'",
+            ].join('; '),
+          },
         ],
       },
     ];
@@ -64,4 +85,12 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default withSentryConfig(nextConfig, {
+  silent: true,
+  org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT,
+  widenClientFileUpload: true,
+  hideSourceMaps: true,
+  disableLogger: true,
+  automaticVercelMonitors: false,
+});

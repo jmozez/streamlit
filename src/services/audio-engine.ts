@@ -72,19 +72,17 @@ export async function resampleAudioBuffer(
 
 /**
  * Create a stereo AudioBuffer from left/right Float32Arrays.
+ * Uses the AudioBuffer constructor directly to avoid creating (and leaking) an AudioContext.
  */
 export function createStereoBuffer(
   left: Float32Array,
   right: Float32Array,
   sampleRate: number
 ): AudioBuffer {
-  const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
-  const ctx = new AudioContextClass();
   const length = left.length;
-  const buffer = ctx.createBuffer(2, length, sampleRate);
+  const buffer = new AudioBuffer({ numberOfChannels: 2, length, sampleRate });
   buffer.copyToChannel(new Float32Array(left), 0);
   buffer.copyToChannel(new Float32Array(right), 1);
-  ctx.close();
   return buffer;
 }
 

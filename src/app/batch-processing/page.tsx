@@ -3,6 +3,7 @@
 import React, { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { useFileStore, sharedAudioFileToFile } from "@/lib/file-store";
+import { useJobStore } from "@/lib/job-store";
 import {
   Upload,
   Play,
@@ -66,6 +67,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { WorkflowPageShell } from "@/components/workflow-page-shell";
 
 interface BatchFile {
   id: string;
@@ -107,8 +109,11 @@ export default function BatchProcessingPage() {
   const [filterStatus, setFilterStatus] = useState<string>("all");
   const abortRef = useRef(false);
 
-  // Get pending files from file store (set by Dashboard)
-  const { pendingFiles, clearPendingFiles } = useFileStore();
+  // File store — addFiles persists uploads across pages
+  const { addFiles, pendingFiles, clearPendingFiles, sharedAudioFiles } = useFileStore();
+
+  // Job store — tracks processing jobs
+  const { createJob, updateJobProgress, completeJob, failJob } = useJobStore();
 
   const [batchSettings, setBatchSettings] = useState<BatchSettings>({
     maxConcurrent: 3,
@@ -143,8 +148,6 @@ export default function BatchProcessingPage() {
       });
     }
   }, [pendingFiles, clearPendingFiles, toast]);
-
-  const { sharedAudioFiles } = useFileStore();
 
   useEffect(() => {
     const loadSharedFiles = async () => {
@@ -380,27 +383,15 @@ export default function BatchProcessingPage() {
     selected: batchFiles.filter((f) => f.selected).length,
   };
 
-  return (
-    <div className="flex-1 space-y-6 p-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold flex items-center gap-2">
-            <FolderOpen className="h-8 w-8 text-primary" />
-            Batch Processing
-          </h1>
-          <p className="text-muted-foreground">
-            Process multiple audio files simultaneously with automated workflows
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <Dialog>
-            <DialogTrigger asChild>
-              <Button variant="outline">
-                <Settings className="h-4 w-4 mr-2" />
-                Batch Settings
-              </Button>
-            </DialogTrigger>
+  const batchHeaderActions = (
+    <div className="flex items-center gap-3">
+      <Dialog>
+        <DialogTrigger asChild>
+          <Button variant="outline">
+            <Settings className="h-4 w-4 mr-2" />
+            Batch Settings
+          </Button>
+        </DialogTrigger>
             <DialogContent className="sm:max-w-[500px]">
               <DialogHeader>
                 <DialogTitle>Batch Processing Settings</DialogTitle>

@@ -78,16 +78,16 @@ export async function initializeBasicPitch(
   onProgress?.('Loading Basic Pitch ML model...');
 
   try {
-    console.log('🎵 Loading Basic Pitch model from:', MODEL_URL);
     basicPitchInstance = new BasicPitch(MODEL_URL);
 
-    // Pre-load the model
+    // Pre-load the model weights — if this throws, clear the instance so the
+    // next call doesn't short-circuit into a broken object.
     await basicPitchInstance.model;
 
-    console.log('✅ Basic Pitch model initialized');
     onProgress?.('Model loaded successfully');
     return basicPitchInstance;
   } catch (error) {
+    basicPitchInstance = null; // clear partial/broken instance
     console.error('Failed to load Basic Pitch model:', error);
     throw new Error('Failed to load transcription model. Please check your internet connection.');
   } finally {

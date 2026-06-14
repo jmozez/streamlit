@@ -2,26 +2,10 @@
 
 import React, { useState, useCallback } from 'react';
 import { useToast } from '@/hooks/use-toast';
-import { AudioFileUpload } from '@/components/audio-file-upload';
 import { analyzeMicrotonal, MicrotonalAnalysisResult, PitchHistogramData } from '@/lib/microtonal-analysis';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import {
-  Globe,
-  Upload,
-  FileAudio,
-  Loader2,
-  Music,
-  BarChart3,
-  Info,
-  Sparkles,
-  Layers,
-} from 'lucide-react';
-
-import { FileSelectorDialog } from '@/components/file-selector-dialog';
+import { Globe, Music } from 'lucide-react';
+import { AnalysisWorkflowLayout } from '@/components/shared';
 
 export default function EthnomusicologyPage() {
   const { toast } = useToast();
@@ -50,11 +34,9 @@ export default function EthnomusicologyPage() {
 
     try {
       const file = files[0];
-      // Decode audio file
       const { decodeAudioFile } = await import('@/services/audio-engine');
       const audioBuffer = await decodeAudioFile(file);
 
-      // Run analysis
       const analysisResult = await analyzeMicrotonal(audioBuffer, {
         onProgress: setProgress,
       });
@@ -127,208 +109,99 @@ export default function EthnomusicologyPage() {
   };
 
   return (
-    <div className="p-6 space-y-6">
-      {/* Header */}
-      <div className="flex items-center gap-4">
-        <div className="relative">
-          <div className="absolute inset-0 bg-primary/20 blur-xl rounded-full" />
-          <div className="relative bg-gradient-to-br from-primary to-primary/60 p-3 rounded-xl">
-            <Globe className="h-6 w-6 text-primary-foreground" />
+    <AnalysisWorkflowLayout
+      icon={<Globe className="h-6 w-6 text-white" />}
+      title="Ethnomusicology"
+      description="Microtonal analysis & cultural scale detection"
+      badge="Research Tool"
+      color="violet"
+      files={files}
+      onFilesChange={handleFilesChange}
+      onAnalyze={handleAnalyze}
+      isAnalyzing={isAnalyzing}
+      progress={progress}
+      analyzeLabel="Analyze Microtones"
+      infoTitle="About Microtonal Analysis"
+      infoText="Detects pitches that deviate from Western 12-TET tuning. Useful for analyzing non-Western music, field recordings, and traditional scales."
+      resultsTitle="Analysis Results"
+      resultsDescription="Pitch histogram and scale detection"
+      emptyResultsIcon={Music}
+      emptyResultsTitle="Upload and analyze audio to see results"
+      hasResults={result !== null}
+    >
+      <Tabs defaultValue="histogram" className="space-y-4">
+        <TabsList>
+          <TabsTrigger value="histogram">Pitch Histogram</TabsTrigger>
+          <TabsTrigger value="scale">Scale Detection</TabsTrigger>
+          <TabsTrigger value="stats">Statistics</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="histogram" className="space-y-4">
+          <div className="p-4 bg-muted/50 rounded-lg">
+            {result && renderHistogram(result.pitchHistogram)}
           </div>
-        </div>
-        <div>
-          <h1 className="text-2xl font-bold">Ethnomusicology</h1>
-          <p className="text-muted-foreground">
-            Microtonal analysis & cultural scale detection
-          </p>
-        </div>
-        <Badge variant="secondary" className="ml-auto">
-          Research Tool
-        </Badge>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Upload Section */}
-        <Card className="lg:col-span-1">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Upload className="h-5 w-5" />
-              Audio Upload
-            </CardTitle>
-            <CardDescription>
-              Upload audio for microtonal analysis
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <AudioFileUpload
-              files={files}
-              onFilesChange={handleFilesChange}
-              maxFiles={1}
-              accept={['audio/*']}
-            />
-
-            <div className="flex items-center gap-2 my-2">
-              <div className="h-px bg-border flex-1" />
-              <span className="text-xs text-muted-foreground">OR</span>
-              <div className="h-px bg-border flex-1" />
+          <div className="flex items-center gap-4 text-xs">
+            <div className="flex items-center gap-2">
+              <div className="w-3 h-3 rounded bg-primary" />
+              <span>Standard tuning</span>
             </div>
+            <div className="flex items-center gap-2">
+              <div className="w-3 h-3 rounded bg-amber-500" />
+              <span>Microtonal (&gt;10 cents deviation)</span>
+            </div>
+          </div>
+        </TabsContent>
 
-            <FileSelectorDialog
-              onFilesSelected={handleFilesChange}
-              trigger={
-                <Button variant="outline" className="w-full">
-                  <Layers className="h-4 w-4 mr-2" />
-                  Select from Library
-                </Button>
-              }
-            />
-
-            {files.length > 0 && (
-              <div className="flex items-center gap-2 p-3 bg-muted rounded-lg">
-                <FileAudio className="h-5 w-5 text-primary" />
-                <span className="text-sm truncate flex-1">{files[0].name}</span>
-              </div>
-            )}
-
-            <Button
-              onClick={handleAnalyze}
-              disabled={files.length === 0 || isAnalyzing}
-              className="w-full"
-            >
-              {isAnalyzing ? (
-                <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  Analyzing...
-                </>
-              ) : (
-                <>
-                  <Sparkles className="h-4 w-4 mr-2" />
-                  Analyze Microtones
-                </>
-              )}
-            </Button>
-
-            {isAnalyzing && (
-              <div className="space-y-2">
-                <Progress value={progress} />
-                <p className="text-xs text-center text-muted-foreground">
-                  {progress.toFixed(0)}% complete
+        <TabsContent value="scale" className="space-y-4">
+          {result?.scaleAnalysis ? (
+            <div className="space-y-4">
+              <div className="p-4 bg-green-500/10 border border-green-500/20 rounded-lg">
+                <h4 className="font-medium text-green-500">
+                  Detected: {result.scaleAnalysis.detectedScale}
+                </h4>
+                <p className="text-sm text-muted-foreground mt-1">
+                  Confidence: {(result.scaleAnalysis.confidence * 100).toFixed(0)}%
                 </p>
-              </div>
-            )}
-
-            {/* Info Panel */}
-            <div className="p-3 bg-blue-500/10 border border-blue-500/20 rounded-lg">
-              <div className="flex items-start gap-2">
-                <Info className="h-4 w-4 text-blue-500 mt-0.5" />
-                <div className="text-xs text-blue-500">
-                  <p className="font-medium">About Microtonal Analysis</p>
-                  <p className="mt-1 opacity-80">
-                    Detects pitches that deviate from Western 12-TET tuning.
-                    Useful for analyzing non-Western music, field recordings,
-                    and traditional scales from PNG and beyond.
+                {result.scaleAnalysis.culturalContext && (
+                  <p className="text-sm text-muted-foreground mt-2">
+                    Context: {result.scaleAnalysis.culturalContext}
                   </p>
-                </div>
+                )}
               </div>
             </div>
-          </CardContent>
-        </Card>
+          ) : (
+            <div className="p-4 bg-muted rounded-lg text-center">
+              <p className="text-muted-foreground">
+                No matching scale pattern detected.
+                This may indicate a unique tuning system.
+              </p>
+            </div>
+          )}
+        </TabsContent>
 
-        {/* Results Section */}
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <BarChart3 className="h-5 w-5" />
-              Analysis Results
-            </CardTitle>
-            <CardDescription>
-              Pitch histogram and scale detection
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {!result ? (
-              <div className="h-64 flex items-center justify-center text-muted-foreground">
-                <div className="text-center">
-                  <Music className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                  <p>Upload and analyze audio to see results</p>
-                </div>
+        <TabsContent value="stats" className="space-y-4">
+          {result && (
+            <div className="grid grid-cols-2 gap-4">
+              <div className="p-4 bg-muted rounded-lg">
+                <p className="text-sm text-muted-foreground">Total Pitches</p>
+                <p className="text-2xl font-bold">{result.totalNotes}</p>
               </div>
-            ) : (
-              <Tabs defaultValue="histogram" className="space-y-4">
-                <TabsList>
-                  <TabsTrigger value="histogram">Pitch Histogram</TabsTrigger>
-                  <TabsTrigger value="scale">Scale Detection</TabsTrigger>
-                  <TabsTrigger value="stats">Statistics</TabsTrigger>
-                </TabsList>
-
-                <TabsContent value="histogram" className="space-y-4">
-                  <div className="p-4 bg-muted/50 rounded-lg">
-                    {renderHistogram(result.pitchHistogram)}
-                  </div>
-                  <div className="flex items-center gap-4 text-xs">
-                    <div className="flex items-center gap-2">
-                      <div className="w-3 h-3 rounded bg-primary" />
-                      <span>Standard tuning</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <div className="w-3 h-3 rounded bg-amber-500" />
-                      <span>Microtonal (&gt;10 cents deviation)</span>
-                    </div>
-                  </div>
-                </TabsContent>
-
-                <TabsContent value="scale" className="space-y-4">
-                  {result.scaleAnalysis ? (
-                    <div className="space-y-4">
-                      <div className="p-4 bg-green-500/10 border border-green-500/20 rounded-lg">
-                        <h4 className="font-medium text-green-500">
-                          Detected: {result.scaleAnalysis.detectedScale}
-                        </h4>
-                        <p className="text-sm text-muted-foreground mt-1">
-                          Confidence: {(result.scaleAnalysis.confidence * 100).toFixed(0)}%
-                        </p>
-                        {result.scaleAnalysis.culturalContext && (
-                          <p className="text-sm text-muted-foreground mt-2">
-                            Context: {result.scaleAnalysis.culturalContext}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="p-4 bg-muted rounded-lg text-center">
-                      <p className="text-muted-foreground">
-                        No matching scale pattern detected.
-                        This may indicate a unique tuning system.
-                      </p>
-                    </div>
-                  )}
-                </TabsContent>
-
-                <TabsContent value="stats" className="space-y-4">
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="p-4 bg-muted rounded-lg">
-                      <p className="text-sm text-muted-foreground">Total Pitches</p>
-                      <p className="text-2xl font-bold">{result.totalNotes}</p>
-                    </div>
-                    <div className="p-4 bg-muted rounded-lg">
-                      <p className="text-sm text-muted-foreground">Microtonal Content</p>
-                      <p className="text-2xl font-bold">{result.microtonalContent.toFixed(1)}%</p>
-                    </div>
-                    <div className="p-4 bg-muted rounded-lg">
-                      <p className="text-sm text-muted-foreground">Avg. Cents Deviation</p>
-                      <p className="text-2xl font-bold">{result.averageCentsDeviation.toFixed(1)}</p>
-                    </div>
-                    <div className="p-4 bg-muted rounded-lg">
-                      <p className="text-sm text-muted-foreground">Unique Pitches</p>
-                      <p className="text-2xl font-bold">{result.pitchHistogram.length}</p>
-                    </div>
-                  </div>
-                </TabsContent>
-              </Tabs>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-    </div>
+              <div className="p-4 bg-muted rounded-lg">
+                <p className="text-sm text-muted-foreground">Microtonal Content</p>
+                <p className="text-2xl font-bold">{result.microtonalContent.toFixed(1)}%</p>
+              </div>
+              <div className="p-4 bg-muted rounded-lg">
+                <p className="text-sm text-muted-foreground">Avg. Cents Deviation</p>
+                <p className="text-2xl font-bold">{result.averageCentsDeviation.toFixed(1)}</p>
+              </div>
+              <div className="p-4 bg-muted rounded-lg">
+                <p className="text-sm text-muted-foreground">Unique Pitches</p>
+                <p className="text-2xl font-bold">{result.pitchHistogram.length}</p>
+              </div>
+            </div>
+          )}
+        </TabsContent>
+      </Tabs>
+    </AnalysisWorkflowLayout>
   );
 }

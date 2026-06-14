@@ -714,7 +714,7 @@ Effective collaboration is key to successful music research projects. This guide
                       <Card className="mt-2">
                         <CardContent className="p-6">
                           <div className="prose prose-sm max-w-none">
-                            <div dangerouslySetInnerHTML={{ __html: article.content.replace(/\n/g, '<br>') }} />
+                            <p className="whitespace-pre-wrap">{article.content}</p>
                           </div>
                           <div className="flex items-center gap-4 mt-6 pt-4 border-t">
                             <span className="text-sm text-muted-foreground">
