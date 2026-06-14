@@ -23,7 +23,7 @@ import {
   CheckCircle2,
   Clock,
   ArrowRight,
-  Loader2,
+
   FolderOpen,
   Music2,
   Activity,
@@ -81,7 +81,6 @@ export default function Dashboard() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
-  const [isConnectingFolder, setIsConnectingFolder] = useState(false);
 
   const {
     sharedAudioFiles,
@@ -105,31 +104,12 @@ export default function Dashboard() {
     toast({ title: 'Folder connected', description: `Found ${files.length} audio file${files.length !== 1 ? 's' : ''} — ready to process.` });
   }, [addFiles, toast]);
 
-  const handleConnectFolder = useCallback(async () => {
-    // Try File System Access API first (Chrome/Edge) — gives a live directory handle.
-    // Fall back to <input webkitdirectory> for Firefox/Safari.
-    if ('showDirectoryPicker' in window) {
-      setIsConnectingFolder(true);
-      try {
-        await connectLocalFolder();
-        const { localFiles: files } = useFileStore.getState();
-        if (files.length > 0) {
-          toast({ title: 'Folder connected', description: `Found ${files.length} audio file${files.length !== 1 ? 's' : ''} — ready to process.` });
-        } else {
-          toast({ title: 'No audio files found', description: 'The selected folder contains no supported audio files.', variant: 'destructive' });
-        }
-      } catch (err) {
-        if ((err as Error)?.name !== 'AbortError') {
-          toast({ title: 'Could not connect folder', description: 'Permission denied or folder access failed.', variant: 'destructive' });
-        }
-      } finally {
-        setIsConnectingFolder(false);
-      }
-    } else {
-      // Fallback: standard folder input (works in Firefox, Safari, all browsers)
-      folderInputRef.current?.click();
-    }
-  }, [connectLocalFolder, toast]);
+  const handleConnectFolder = useCallback(() => {
+    // Use <input webkitdirectory> — works universally (Chrome, Brave, Firefox, Safari).
+    // showDirectoryPicker is skipped: Brave Shields can silently block it even on
+    // Chromium, and any async work before the call can consume the user gesture.
+    folderInputRef.current?.click();
+  }, []);
 
   const handleFileSelect = useCallback(
     async (files: FileList | null) => {
@@ -233,12 +213,9 @@ export default function Dashboard() {
       <Button
         variant="outline"
         onClick={handleConnectFolder}
-        disabled={isConnectingFolder}
       >
-        {isConnectingFolder
-          ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Connecting...</>
-          : <><FolderOpen className="h-4 w-4 mr-2" />{directoryHandle ? 'Folder Connected' : 'Connect Folder'}</>
-        }
+        <FolderOpen className="h-4 w-4 mr-2" />
+        {directoryHandle ? 'Folder Connected' : 'Connect Folder'}
       </Button>
       <Button onClick={() => fileInputRef.current?.click()}>
         <Upload className="h-4 w-4 mr-2" />
@@ -345,12 +322,8 @@ export default function Dashboard() {
                     variant="outline"
                     className="w-full max-w-[200px]"
                     onClick={handleConnectFolder}
-                    disabled={isConnectingFolder}
                   >
-                    {isConnectingFolder
-                      ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Connecting...</>
-                      : directoryHandle ? 'Folder Connected' : 'Connect Folder'
-                    }
+                    {directoryHandle ? 'Folder Connected' : 'Connect Folder'}
                   </Button>
                   <div className="flex items-center gap-2 text-xs text-muted-foreground">
                     <Shield className="h-3 w-3" />

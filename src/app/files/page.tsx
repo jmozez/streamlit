@@ -31,7 +31,7 @@ import {
   Zap,
   AlertCircle,
   CheckCircle,
-  Loader2,
+
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -104,7 +104,6 @@ export default function FilesPage() {
 
   // Connect to stores
   const { activeFiles, connectLocalFolder, directoryHandle, addFiles } = useFileStore();
-  const [isConnectingFolder, setIsConnectingFolder] = useState(false);
   const folderInputRef = useRef<HTMLInputElement>(null);
   const { fileStatuses, createJob, updateFileStatus, getFileStatus } = useJobStore();
   const isJobStoreHydrated = useJobStoreHydrated();
@@ -195,28 +194,9 @@ export default function FilesPage() {
     toast({ title: 'Folder connected', description: `Found ${files.length} audio file${files.length !== 1 ? 's' : ''}.` });
   }, [addFiles, toast]);
 
-  const handleConnectFolder = useCallback(async () => {
-    if ('showDirectoryPicker' in window) {
-      setIsConnectingFolder(true);
-      try {
-        await connectLocalFolder();
-        const files = useFileStore.getState().localFiles;
-        if (files.length > 0) {
-          toast({ title: 'Folder connected', description: `Found ${files.length} audio file${files.length !== 1 ? 's' : ''}.` });
-        } else {
-          toast({ title: 'No audio files found', description: 'The selected folder contains no supported audio files.', variant: 'destructive' });
-        }
-      } catch (err) {
-        if ((err as Error)?.name !== 'AbortError') {
-          toast({ title: 'Could not connect folder', description: 'Permission denied or folder access failed.', variant: 'destructive' });
-        }
-      } finally {
-        setIsConnectingFolder(false);
-      }
-    } else {
-      folderInputRef.current?.click();
-    }
-  }, [connectLocalFolder, toast]);
+  const handleConnectFolder = useCallback(() => {
+    folderInputRef.current?.click();
+  }, []);
 
   const handleFileUpload = useCallback(
     (files: File[]) => {
@@ -430,11 +410,9 @@ export default function FilesPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={handleConnectFolder} disabled={isConnectingFolder}>
-            {isConnectingFolder
-              ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Connecting...</>
-              : <><FolderOpen className="h-4 w-4 mr-2" />{directoryHandle ? 'Folder Connected' : 'Connect Folder'}</>
-            }
+          <Button variant="outline" size="sm" onClick={handleConnectFolder}>
+            <FolderOpen className="h-4 w-4 mr-2" />
+            {directoryHandle ? 'Folder Connected' : 'Connect Folder'}
           </Button>
           <Button>
             <Upload className="h-4 w-4 mr-2" />
