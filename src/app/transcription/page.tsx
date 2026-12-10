@@ -260,7 +260,6 @@ export default function TranscriptionPage() {
         };
 
         newResults.push(result);
-        await audioContext.close();
 
         // Share this audio file with other processing pages
         const sharedFile = await fileToSharedAudioFile(file);
