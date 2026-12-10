@@ -124,7 +124,8 @@ export function AudioVisualizer({
         const x = (i / waveformData.length) * width;
         const amplitude = waveformData[i] * maxAmplitude * 5;
         const y = centerY - amplitude;
-        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
       }
       ctx.stroke();
 
@@ -135,7 +136,8 @@ export function AudioVisualizer({
         const x = (i / waveformData.length) * width;
         const amplitude = waveformData[i] * maxAmplitude * 5;
         const y = centerY + amplitude;
-        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
       }
       ctx.stroke();
 
