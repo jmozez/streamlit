@@ -95,7 +95,7 @@ interface SeparationResult {
   timestamp?: number;
 }
 
-import { loadStemResults, saveStemResults, clearStemResults } from "@/lib/stem-store";
+import { loadStemResults, saveStemResults, clearStemResults, type PersistedSeparationResult } from "@/lib/stem-store";
 
 // Helper to recreate proper icon component
 const getIconForInstrument = (inst: string) => {
@@ -596,7 +596,7 @@ export default function StemSeparationPage() {
       await audioContext.close();
       setResults(prev => {
          const updated = [...prev, ...newResults];
-         saveStemResults(updated);
+         saveStemResults(updated as unknown as PersistedSeparationResult[]);
          return updated;
       });
       setSelectedResult(newResults[0]);
